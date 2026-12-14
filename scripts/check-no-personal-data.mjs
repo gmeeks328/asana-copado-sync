@@ -15,7 +15,7 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const SCANNED = ['force-app', 'docs', 'scripts', 'config', 'README.md', 'sfdx-project.json', 'package.json'];
-const TEXT = /\.(cls|trigger|xml|js|mjs|cjs|html|css|json|md|txt|yml|yaml)$/i;
+const TEXT = /\.(cls|trigger|xml|js|mjs|cjs|html|css|json|md|txt|yml|yaml|sh)$/i;
 
 const CHECKS = [
     {
