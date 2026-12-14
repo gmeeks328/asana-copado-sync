@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Sync_Enabled__c</fullName>
+    <defaultValue>false</defaultValue>
+    <description>Master switch. When off, nothing is read from or sent to Asana; Copado changes wait in the outbox.</description>
+    <label>Sync Enabled</label>
+    <type>Checkbox</type>
+</CustomField>

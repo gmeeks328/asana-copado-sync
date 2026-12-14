@@ -1,0 +1,86 @@
+# Installing the Asana Copado Sync
+
+The Asana Copado Sync keeps Asana tasks and Copado user stories in step, in both directions. Tasks in
+the Asana projects you choose become user stories in the matching Copado projects. Changes on either
+side reach the other: title, description, status, assignee and any field you map.
+
+Installing it takes about 15 minutes and needs no command line. Everything is set up from one tab,
+**Asana Sync Setup**, whose checklist walks you through it.
+
+## Before you start
+
+You need:
+
+- **Copado** (Copado Deployer) installed in the org, with at least one Copado project.
+- A **Salesforce admin** with *Customize Application* and *Modify All Data* (the System
+  Administrator profile has both).
+- An **Asana user for the sync**, with a personal access token. A dedicated user (for example
+  "Copado Sync") is best: its name appears on every change the sync makes in Asana. It must be a
+  member of each Asana project you sync.
+- An **Asana plan with custom fields** (Asana's paid plans): the sync keeps the story number in a
+  custom field on each task. The optional intake rule also needs Asana's Salesforce integration.
+
+To create the token, sign in to Asana as that user, then open the profile picture menu →
+**Settings** → **Apps** → **Developer apps** (or **View developer console**) → **Create new token**.
+Copy it: Asana shows it once.
+
+## 1. Install the package
+
+Open the install link you were given and choose **Install for Admins Only**. You give users access
+later, from the tab.
+
+> **Installing from source** (until a package version is available): from a checkout of the repository,
+> `sf project deploy start --source-dir asana --target-org <your org>`. The result is the same.
+
+## 2. Follow the checklist
+
+Open the **App Launcher**, search for **Asana Sync Setup** and open it. The **Get started** panel lists
+every step in order. Each step has its own button or picker, so you never leave the tab.
+
+1. **Give yourself Asana Sync Admin.** One click. It lets your session use the Asana credential.
+2. **Connect Asana.** Paste the token and choose **Save and connect**. The token is stored encrypted
+   in the *Asana* external credential and never shown again. The panel then shows whom Asana
+   recognized.
+3. **Choose the Asana workspace.** This is picked for you if the token reaches only one.
+4. **Map Asana projects to Copado projects.** In **Mappings** below the checklist, choose **Add Asana
+   project**, pick the project, then its Copado project. Each section of the Asana project gets a
+   suggested Copado status; adjust the suggestions as needed.
+5. **Choose the fields to sync.** Task name, description, status and assignee are suggested. Add any
+   Asana custom field you want. Then choose **Save**. Saving adds a **Copado Story** text field to
+   each mapped Asana project (the sync writes the story number there) and stores the mappings as
+   custom metadata. Saving takes a few seconds.
+6. **Poll Asana on a schedule.** Every 15 minutes is a good default. Polling runs as you.
+7. **Schedule the nightly check.** It repairs anything the regular sync missed, in both directions.
+8. **Turn the sync on.** Then choose **Run a sync now** for the first import. It reads every task in
+   the mapped projects; **Show recent activity** shows what it did.
+9. *(Optional, recommended)* **Give Copado users Asana User.** Search for users and select them. Their
+   changes then reach Asana within seconds instead of at the next poll, and they get the Asana panel
+   on user stories.
+10. *(Optional)* **Create Asana tasks from Copado.** See *Sending stories to Asana* in the
+    [admin guide](ADMIN-GUIDE.md#sending-stories-to-asana-intake).
+
+When every required step is done, the panel says **Setup complete** and folds itself away.
+
+## 3. Add the Asana panel to the user story page
+
+1. Open any user story, then the gear menu → **Edit Page**.
+2. Drag the **Asana** component (under *Custom*) onto the page, for example into the sidebar.
+3. **Save**, and activate the page if asked.
+
+The panel shows the linked task, when it last synced, anything waiting to be sent, and the story's
+sync history. It also offers **Sync now**, and **Send to Asana** for stories without a task.
+
+## Checking that it works
+
+- Move a task to another section in Asana. Within one polling interval, the story's status changes.
+- Change a story's status in Copado. Within seconds (or at the next poll, for users without Asana
+  User), the task moves to the mapped section.
+- **Asana Sync Setup** → **Show recent activity** lists every sync action. The checklist's
+  *things to check* list names any configuration problem.
+
+## Turning it off or removing it
+
+- **Pause:** switch **Sync enabled** off. Nothing is read from or written to Asana. Copado changes
+  wait in the outbox and are sent when you switch it back on.
+- **Remove:** set polling to **Off**, turn off the nightly check, then uninstall the package. The
+  Asana tasks and the **Copado Story** fields stay in Asana.

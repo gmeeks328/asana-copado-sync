@@ -1,0 +1,498 @@
+/**
+ * Drains the Asana outbox (AsanaOutbox): sends Copado user story changes to their Asana tasks.
+ * Each row names the Copado fields that changed; their current values are sent. Every update also
+ * writes the story number and status into the project's "Copado Story" field, rows marked ATTACH
+ * add a link to the story as a task attachment (once), and rows marked ROUTE move a task from the
+ * intake project to the project mapped to the story's Copado project.
+ *
+ * Runs as whoever started it: the editing user (with the Asana_Send permission) or the admin whose
+ * poll drains the outbox. Failures are handed back to the outbox, which retries them with backoff.
+ */
+public without sharing class AsanaOutboundQueueable implements Queueable, Database.AllowsCallouts {
+    @TestVisible
+    private static final Integer MAX_ROWS_PER_RUN = 25;
+    /** Callouts kept free per story: update, route (2), section move, attachment check and add, a lookup. */
+    @TestVisible
+    private static final Integer CALLOUTS_PER_STORY = 7;
+
+    public void execute(QueueableContext context) {
+        AsanaSyncConfig cfg = AsanaSyncConfig.get();
+        if (!cfg.syncEnabled) {
+            return; // rows wait in the outbox until sync is switched back on
+        }
+        List<Asana_Outbox__c> rows = AsanaOutbox.due(MAX_ROWS_PER_RUN);
+        if (rows.isEmpty()) {
+            return;
+        }
+        Map<Id, Set<String>> batch = new Map<Id, Set<String>>();
+        for (Asana_Outbox__c row : rows) {
+            batch.put(AsanaOutbox.storyId(row), AsanaOutbox.fields(row));
+        }
+        Map<Id, copado__User_Story__c> stories = loadStories(batch.keySet(), cfg);
+        Sender sender = new Sender(cfg, new AsanaClient(), stories.values(), batch);
+
+        List<Asana_Outbox__c> attempted = new List<Asana_Outbox__c>();
+        Map<Id, String> errors = new Map<Id, String>();
+        Set<Id> rejected = new Set<Id>();
+        List<copado__User_Story__c> synced = new List<copado__User_Story__c>();
+        for (Asana_Outbox__c row : rows) {
+            Id storyId = AsanaOutbox.storyId(row);
+            copado__User_Story__c story = stories.get(storyId);
+            if (story == null) {
+                attempted.add(row); // deleted or no longer linked: nothing to send
+                continue;
+            }
+            if (Limits.getCallouts() + CALLOUTS_PER_STORY > Limits.getLimitCallouts()) {
+                break; // the rest stay due; drainSoon() below picks them up
+            }
+            attempted.add(row);
+            try {
+                Outcome outcome = sender.send(story, batch.get(storyId));
+                if (!outcome.retryReasons.isEmpty()) {
+                    errors.put(story.Id, String.join(outcome.retryReasons, ' '));
+                }
+                AsanaSyncLogger.log(
+                    AsanaSyncLogger.OUTBOUND,
+                    AsanaSyncLogger.SUCCESS,
+                    story.Asana_Task_Gid__c,
+                    story.Id,
+                    outcome.summary()
+                );
+                copado__User_Story__c done = new copado__User_Story__c(
+                    Id = story.Id,
+                    Asana_Last_Synced__c = Datetime.now()
+                );
+                if (outcome.statusKey != null) {
+                    // The status Asana shows now, so the next poll keeps Copado's status (AsanaTaskSync).
+                    done.Asana_Status_Key__c = outcome.statusKey;
+                }
+                synced.add(done);
+            } catch (Exception e) {
+                Boolean permanent =
+                    e instanceof AsanaClient.AsanaException && ((AsanaClient.AsanaException) e).permanent;
+                Boolean gone =
+                    e instanceof AsanaClient.AsanaException && ((AsanaClient.AsanaException) e).statusCode == 404;
+                errors.put(story.Id, e.getMessage());
+                if (permanent) {
+                    rejected.add(story.Id);
+                }
+                AsanaSyncLogger.log(
+                    AsanaSyncLogger.OUTBOUND,
+                    AsanaSyncLogger.ERROR,
+                    story.Asana_Task_Gid__c,
+                    story.Id,
+                    'Could not update the Asana task' +
+                        (gone ? ': it was deleted, or the Asana token can no longer see it.' : permanent ? '.' : '') +
+                        (permanent
+                            ? ' Asana refused the change, so it is not retried; the next change to this story sends it again: '
+                            : '; will retry: ') +
+                        e.getMessage()
+                );
+            }
+        }
+
+        // DML only after every callout is done.
+        if (!synced.isEmpty()) {
+            AsanaSyncContext.outboundInProgress = true;
+            try {
+                Database.update(synced, false);
+            } finally {
+                AsanaSyncContext.outboundInProgress = false;
+            }
+        }
+        AsanaOutbox.complete(attempted, errors, rejected);
+        AsanaSyncLogger.flush();
+        // More rows may be due: a full batch, the callout budget ran out, or changes arrived meanwhile.
+        AsanaOutbox.drainSoon();
+    }
+
+    private static Map<Id, copado__User_Story__c> loadStories(Set<Id> storyIds, AsanaSyncConfig cfg) {
+        Set<String> fieldNames = new Set<String>{ 'id', 'name', 'asana_task_gid__c', 'asana_project_gid__c' };
+        for (String field : cfg.outboundCopadoFields()) {
+            fieldNames.add(field.toLowerCase());
+        }
+        if (cfg.statusField() != null) {
+            fieldNames.add(cfg.statusField().toLowerCase());
+        }
+        String soql =
+            'SELECT ' +
+            String.join(new List<String>(fieldNames), ', ') +
+            ' FROM copado__User_Story__c WHERE Id IN :storyIds AND Asana_Task_Gid__c != null';
+        return new Map<Id, copado__User_Story__c>((List<copado__User_Story__c>) Database.query(soql));
+    }
+
+    /** Builds and sends one story's update. Lookups (users, single-select options) are cached for the run. */
+    public class Sender {
+        private final AsanaSyncConfig cfg;
+        private final AsanaClient client;
+        private final Map<String, Schema.SObjectField> storyFields = Schema.SObjectType.copado__User_Story__c.fields.getMap();
+        /** Salesforce user id -> email, for the users this run may assign. */
+        private final Map<Id, String> emails = new Map<Id, String>();
+        /** email -> Asana user gid ('' when Asana has no such user). */
+        private final Map<String, String> userGids = new Map<String, String>();
+        /** custom field gid -> lower-case option name -> option gid */
+        private final Map<String, Map<String, String>> options = new Map<String, Map<String, String>>();
+
+        public Sender(
+            AsanaSyncConfig cfg,
+            AsanaClient client,
+            List<copado__User_Story__c> stories,
+            Map<Id, Set<String>> batch
+        ) {
+            this.cfg = cfg;
+            this.client = client;
+            Set<Id> userIds = new Set<Id>();
+            for (copado__User_Story__c story : stories) {
+                for (AsanaSyncConfig.FieldMapping m : cfg.fields) {
+                    // Only outbound fields are queried: check before reading the value.
+                    if (
+                        m.isOutbound() &&
+                        batch.get(story.Id).contains(m.copadoField) &&
+                        story.get(m.copadoField) instanceof Id
+                    ) {
+                        userIds.add((Id) story.get(m.copadoField));
+                    }
+                }
+            }
+            if (!userIds.isEmpty()) {
+                for (User u : [SELECT Id, Email FROM User WHERE Id IN :userIds]) {
+                    emails.put(u.Id, u.Email);
+                }
+            }
+        }
+
+        public Outcome send(copado__User_Story__c story, Set<String> changes) {
+            Outcome outcome = new Outcome();
+            AsanaSyncConfig.ProjectMapping project = cfg.projectFor(story.Asana_Project_Gid__c);
+            Map<String, Object> body = new Map<String, Object>();
+            Map<String, Object> customFields = new Map<String, Object>();
+            String sectionGid;
+            for (AsanaSyncConfig.FieldMapping m : cfg.fields) {
+                if (!m.isOutbound() || !changes.contains(m.copadoField)) {
+                    continue;
+                }
+                Object value = story.get(m.copadoField);
+                switch on m.asanaField {
+                    when 'name' {
+                        body.put('name', value == null ? '' : String.valueOf(value));
+                        outcome.sent.add('name');
+                    }
+                    when 'notes' {
+                        if (describe(m.copadoField).isHtmlFormatted()) {
+                            body.put('html_notes', AsanaRichText.toAsana((String) value));
+                        } else {
+                            body.put('notes', value == null ? '' : String.valueOf(value));
+                        }
+                        outcome.sent.add('description');
+                    }
+                    when 'due_on' {
+                        body.put('due_on', toAsanaDate(value));
+                        outcome.sent.add('due date');
+                    }
+                    when 'assignee' {
+                        if (value == null) {
+                            body.put('assignee', null);
+                            outcome.sent.add('assignee');
+                        } else {
+                            String gid = userGid((Id) value, m, outcome);
+                            if (gid != null) {
+                                body.put('assignee', gid);
+                                outcome.sent.add('assignee');
+                            }
+                        }
+                    }
+                    when 'status' {
+                        AsanaSyncConfig.StatusMapping target = project == null
+                            ? null
+                            : cfg.outboundStatusFor(project.projectGid, (String) value);
+                        if (target == null) {
+                            outcome.notes.add(
+                                'Copado status "' + value + '" has no Asana status mapping; status not sent.'
+                            );
+                        } else {
+                            body.put('completed', target.completesTask);
+                            if (target.valueGid != null && project.statusFromField()) {
+                                customFields.put(project.statusFieldGid, target.valueGid);
+                            } else if (target.valueGid != null) {
+                                sectionGid = target.valueGid;
+                            }
+                            outcome.sent.add('status');
+                            if (target.valueGid != null) {
+                                outcome.statusKey = AsanaSyncConfig.statusKey(target.valueGid, target.completesTask);
+                            }
+                        }
+                    }
+                    when 'custom_field' {
+                        Boolean ok = true;
+                        Object converted;
+                        try {
+                            converted = customValue(m, value, outcome);
+                        } catch (SkipException e) {
+                            ok = false;
+                        }
+                        if (ok) {
+                            customFields.put(m.customFieldGid, converted);
+                            outcome.sent.add(m.label());
+                        }
+                    }
+                }
+            }
+            if (project != null && project.storyFieldGid != null) {
+                customFields.put(project.storyFieldGid, storyText(story).abbreviate(AsanaFieldCatalog.TEXT_FIELD_MAX));
+            }
+            if (!customFields.isEmpty()) {
+                body.put('custom_fields', customFields);
+            }
+            String taskPath = '/tasks/' + story.Asana_Task_Gid__c;
+            // Move first: the project's own fields ("Copado Story", a status field) can only be set
+            // on a task that is in the project. Both calls are harmless when repeated by a retry.
+            if (changes.contains(AsanaOutbox.ROUTE)) {
+                if (project == null || cfg.intakeProjectGid == null || project.projectGid == cfg.intakeProjectGid) {
+                    outcome.notes.add('No mapped Asana project to move the task to; it stays where it is.');
+                } else {
+                    Map<String, Object> add = new Map<String, Object>{ 'project' => project.projectGid };
+                    if (sectionGid != null) {
+                        add.put('section', sectionGid);
+                        sectionGid = null;
+                    }
+                    client.send('POST', taskPath + '/addProject', add);
+                    client.send(
+                        'POST',
+                        taskPath + '/removeProject',
+                        new Map<String, Object>{ 'project' => cfg.intakeProjectGid }
+                    );
+                    outcome.sent.add('move to ' + project.label());
+                }
+            }
+            if (!body.isEmpty()) {
+                client.send('PUT', taskPath, body);
+            }
+            if (sectionGid != null) {
+                client.send(
+                    'POST',
+                    '/sections/' + sectionGid + '/addTask',
+                    new Map<String, Object>{ 'task' => story.Asana_Task_Gid__c }
+                );
+            }
+            if (changes.contains(AsanaOutbox.ATTACH) && addLink(story)) {
+                outcome.sent.add('story link');
+            }
+            return outcome;
+        }
+
+        /** Adds the link to the story as an attachment, unless the task already has it. */
+        private Boolean addLink(copado__User_Story__c story) {
+            String url = storyUrl(story.Id);
+            String name = 'Copado ' + story.Name;
+            AsanaClient.ListPage page = client.getPage(
+                '/attachments' +
+                AsanaClient.query(
+                    new Map<String, String>{
+                        'parent' => story.Asana_Task_Gid__c,
+                        'opt_fields' => 'name,view_url',
+                        'limit' => '100'
+                    }
+                ),
+                null
+            );
+            for (Object item : page.data) {
+                Map<String, Object> attachment = (Map<String, Object>) item;
+                if (attachment.get('view_url') == url || attachment.get('name') == name) {
+                    return false;
+                }
+            }
+            client.sendForm(
+                '/attachments',
+                new Map<String, String>{
+                    'parent' => story.Asana_Task_Gid__c,
+                    'resource_subtype' => 'external',
+                    'url' => url,
+                    'name' => name
+                }
+            );
+            return true;
+        }
+
+        private String storyText(copado__User_Story__c story) {
+            String statusField = cfg.statusField();
+            Object status = statusField == null ? null : story.get(statusField);
+            return story.Name + (status == null ? '' : ' · ' + status);
+        }
+
+        private Object customValue(AsanaSyncConfig.FieldMapping m, Object value, Outcome outcome) {
+            switch on m.customFieldType {
+                when 'text' {
+                    if (value == null) {
+                        return null;
+                    }
+                    String text = value instanceof Date ? String.valueOf((Date) value) : String.valueOf(value);
+                    if (describe(m.copadoField).isHtmlFormatted()) {
+                        text = text.stripHtmlTags();
+                    }
+                    return text.abbreviate(AsanaFieldCatalog.TEXT_FIELD_MAX);
+                }
+                when 'number' {
+                    if (value == null || value instanceof Decimal) {
+                        return value;
+                    }
+                    try {
+                        return Decimal.valueOf(String.valueOf(value).trim());
+                    } catch (Exception e) {
+                        outcome.notes.add('"' + value + '" is not a number; ' + m.label() + ' not sent.');
+                        throw new SkipException();
+                    }
+                }
+                when 'date' {
+                    String day = toAsanaDate(value);
+                    return day == null ? null : new Map<String, Object>{ 'date' => day };
+                }
+                when 'enum' {
+                    if (value == null) {
+                        return null;
+                    }
+                    String gid = optionGid(m, String.valueOf(value), outcome);
+                    if (gid == null) {
+                        throw new SkipException();
+                    }
+                    return gid;
+                }
+                when 'multi_enum' {
+                    List<String> gids = new List<String>();
+                    for (String part : value == null ? new List<String>() : String.valueOf(value).split(';')) {
+                        String gid = optionGid(m, part.trim(), outcome);
+                        if (gid != null) {
+                            gids.add(gid);
+                        }
+                    }
+                    return gids;
+                }
+                when 'people' {
+                    if (value == null) {
+                        return new List<String>();
+                    }
+                    if (!(value instanceof Id)) {
+                        outcome.notes.add(m.label() + ' takes a user; only user lookups can be sent to it.');
+                        throw new SkipException();
+                    }
+                    String gid = userGid((Id) value, m, outcome);
+                    if (gid == null) {
+                        throw new SkipException();
+                    }
+                    return new List<String>{ gid };
+                }
+            }
+            throw new SkipException();
+        }
+
+        /** Asana gid of a single-select option, matched by name (case-insensitive); null with a note if missing. */
+        private String optionGid(AsanaSyncConfig.FieldMapping m, String optionName, Outcome outcome) {
+            if (!options.containsKey(m.customFieldGid)) {
+                Map<String, String> byName = new Map<String, String>();
+                Map<String, Object> field = client.getObject(
+                    '/custom_fields/' +
+                        m.customFieldGid +
+                        AsanaClient.query(
+                            new Map<String, String>{ 'opt_fields' => 'enum_options.name,enum_options.enabled' }
+                        )
+                );
+                Object optionList = field == null ? null : field.get('enum_options');
+                for (
+                    Object item : optionList instanceof List<Object> ? (List<Object>) optionList : new List<Object>()
+                ) {
+                    Map<String, Object> option = (Map<String, Object>) item;
+                    if (option.get('enabled') != false && option.get('name') != null) {
+                        byName.put(((String) option.get('name')).toLowerCase(), (String) option.get('gid'));
+                    }
+                }
+                options.put(m.customFieldGid, byName);
+            }
+            String gid = options.get(m.customFieldGid).get(optionName.toLowerCase());
+            if (gid == null) {
+                outcome.notes.add(m.label() + ' has no option "' + optionName + '"; not sent.');
+            }
+            return gid;
+        }
+
+        /** Asana user gid for a Salesforce user, matched by email. Null (with a note or a retry reason) when unknown. */
+        private String userGid(Id userId, AsanaSyncConfig.FieldMapping m, Outcome outcome) {
+            String email = emails.get(userId);
+            if (email == null) {
+                outcome.notes.add('The Salesforce user for ' + m.label() + ' was not found; not sent.');
+                return null;
+            }
+            String key = email.toLowerCase();
+            if (!userGids.containsKey(key)) {
+                String path = cfg.workspaceGid == null
+                    ? '/users/' + AsanaClient.encode(key)
+                    : '/workspaces/' + cfg.workspaceGid + '/users/' + AsanaClient.encode(key);
+                try {
+                    Map<String, Object> user = client.getObject(path + '?opt_fields=gid');
+                    userGids.put(key, user == null ? '' : (String) user.get('gid'));
+                } catch (AsanaClient.AsanaException e) {
+                    if (e.statusCode != 404) {
+                        outcome.retryReasons.add(
+                            'Asana users could not be looked up (' +
+                                e.getMessage() +
+                                '); ' +
+                                m.label() +
+                                ' will be retried.'
+                        );
+                        return null;
+                    }
+                    userGids.put(key, '');
+                }
+            }
+            String gid = userGids.get(key);
+            if (String.isBlank(gid)) {
+                outcome.notes.add(
+                    'No Asana user in the workspace has the email of the story\'s ' + m.label() + '; not sent.'
+                );
+                return null;
+            }
+            return gid;
+        }
+
+        private Schema.DescribeFieldResult describe(String fieldName) {
+            return storyFields.get(fieldName.toLowerCase()).getDescribe();
+        }
+    }
+
+    /** What one story's send did, for the log. */
+    public class Outcome {
+        public List<String> sent = new List<String>();
+        public List<String> notes = new List<String>();
+        public List<String> retryReasons = new List<String>();
+        /** AsanaSyncConfig.statusKey of the status this send gave the task, or null if it sent none. */
+        public String statusKey;
+
+        public String summary() {
+            String text = sent.isEmpty()
+                ? 'Updated the Copado story link on the Asana task.'
+                : 'Sent ' + String.join(sent, ', ') + ' to the Asana task.';
+            List<String> extra = new List<String>(notes);
+            extra.addAll(retryReasons);
+            if (!retryReasons.isEmpty()) {
+                extra.add('The rest will be retried.');
+            }
+            return extra.isEmpty() ? text : text + ' ' + String.join(extra, ' ');
+        }
+    }
+
+    public class SkipException extends Exception {
+    }
+
+    /** Asana dates are yyyy-MM-dd; null clears the date. */
+    public static String toAsanaDate(Object value) {
+        if (value instanceof Date) {
+            return String.valueOf((Date) value);
+        }
+        if (value instanceof Datetime) {
+            return ((Datetime) value).formatGmt('yyyy-MM-dd');
+        }
+        return value == null ? null : String.valueOf(value).left(10);
+    }
+
+    public static String storyUrl(Id storyId) {
+        return URL.getOrgDomainUrl().toExternalForm() + '/lightning/r/copado__User_Story__c/' + storyId + '/view';
+    }
+}

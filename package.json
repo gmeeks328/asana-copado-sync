@@ -1,0 +1,18 @@
+{
+  "name": "asana-copado-sync",
+  "private": true,
+  "type": "module",
+  "description": "Two-way sync between Asana tasks and Copado user stories, installable in any Salesforce org with Copado",
+  "scripts": {
+    "lint": "prettier --check \"force-app/**/*.{cls,trigger}\" \"force-app/**/lwc/**/*.{js,html,css}\"",
+    "format": "prettier --write \"force-app/**/*.{cls,trigger}\" \"force-app/**/lwc/**/*.{js,html,css}\"",
+    "test:lwc": "sfdx-lwc-jest -- --config jest.config.cjs",
+    "check:privacy": "node scripts/check-no-personal-data.mjs",
+    "verify:api": "node scripts/verify-api.mjs"
+  },
+  "devDependencies": {
+    "@salesforce/sfdx-lwc-jest": "^7.9.0",
+    "prettier": "^3.3.0",
+    "prettier-plugin-apex": "^2.1.0"
+  }
+}

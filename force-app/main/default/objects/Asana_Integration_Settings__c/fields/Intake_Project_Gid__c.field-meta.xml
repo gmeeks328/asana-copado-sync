@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Intake_Project_Gid__c</fullName>
+    <description>Gid of the Asana project the intake rule creates tasks in. The sync links those tasks to their stories and moves them to the project mapped to the story's Copado project. Blank: no intake project.</description>
+    <externalId>false</externalId>
+    <label>Intake Project Gid</label>
+    <length>32</length>
+    <required>false</required>
+    <type>Text</type>
+    <unique>false</unique>
+</CustomField>

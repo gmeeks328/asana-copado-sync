@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomObject xmlns="http://soap.sforce.com/2006/04/metadata">
+    <description>Maps an Asana task field or custom field to a Copado field, and says which way changes flow.</description>
+    <label>Asana Field Mapping</label>
+    <pluralLabel>Asana Field Mappings</pluralLabel>
+    <visibility>Public</visibility>
+</CustomObject>

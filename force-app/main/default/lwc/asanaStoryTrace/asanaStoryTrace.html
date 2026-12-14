@@ -1,0 +1,144 @@
+<template>
+    <lightning-card title="Asana" icon-name="utility:link">
+        <div slot="actions">
+            <template lwc:if={trace}>
+                <span class={badgeClass}>{state}</span>
+            </template>
+            <lightning-button-icon
+                class="reload-button"
+                icon-name="utility:refresh"
+                alternative-text="Reload"
+                title="Reload"
+                disabled={busy}
+                onclick={handleReload}
+            ></lightning-button-icon>
+        </div>
+
+        <div class="slds-p-horizontal_medium">
+            <template lwc:if={loading}>
+                <div class="slds-is-relative loading-area">
+                    <lightning-spinner size="small" alternative-text="Loading"></lightning-spinner>
+                </div>
+            </template>
+            <template lwc:elseif={loadError}>
+                <div class="slds-notify slds-notify_alert slds-alert_error load-error" role="alert">{loadError}</div>
+            </template>
+            <template lwc:else>
+                <div class="slds-is-relative">
+                    <template lwc:if={busy}>
+                        <lightning-spinner size="small" alternative-text="Working"></lightning-spinner>
+                    </template>
+
+                    <template lwc:if={linked}>
+                        <dl class="slds-dl_horizontal">
+                            <dt class="slds-dl_horizontal__label slds-text-color_weak">Task</dt>
+                            <dd class="slds-dl_horizontal__detail task">
+                                <template lwc:if={trace.url}>
+                                    <a href={trace.url} target="_blank" rel="noopener noreferrer" class="task-link"
+                                        >{taskLabel}</a
+                                    >
+                                </template>
+                                <template lwc:else>{taskLabel}</template>
+                            </dd>
+                            <dt class="slds-dl_horizontal__label slds-text-color_weak">Project</dt>
+                            <dd class="slds-dl_horizontal__detail project">{projectLabel}</dd>
+                            <dt class="slds-dl_horizontal__label slds-text-color_weak">Last synced</dt>
+                            <dd class="slds-dl_horizontal__detail last-synced">{lastSyncedLabel}</dd>
+                            <dt class="slds-dl_horizontal__label slds-text-color_weak">Changed in Asana</dt>
+                            <dd class="slds-dl_horizontal__detail asana-modified">{asanaModifiedLabel}</dd>
+                        </dl>
+                    </template>
+                    <template lwc:elseif={requested}>
+                        <p class="slds-text-color_weak requested">
+                            Requested: the Asana intake rule creates a task for this story, and the next sync links it
+                            here.
+                        </p>
+                    </template>
+                    <template lwc:else>
+                        <p class="slds-text-color_weak not-linked">This user story is not linked to an Asana task.</p>
+                    </template>
+
+                    <template lwc:if={hasOutbox}>
+                        <div class={outboxNoticeClass} role="alert">
+                            {outboxSummary}
+                            <template lwc:if={trace.outboxLastError}>
+                                <p class="slds-text-body_small slds-m-top_xx-small outbox-error">
+                                    {trace.outboxLastError}
+                                </p>
+                            </template>
+                        </div>
+                    </template>
+
+                    <template lwc:if={syncOffNotice}>
+                        <div class="slds-notify slds-notify_alert slds-alert_warning slds-m-top_x-small sync-off">
+                            Sync is off, so nothing is being read from or written to Asana.
+                        </div>
+                    </template>
+
+                    <div class="slds-m-top_small">
+                        <template lwc:if={linked}>
+                            <lightning-button
+                                class="sync-button"
+                                label="Sync now"
+                                disabled={syncDisabled}
+                                onclick={handleSyncNow}
+                            ></lightning-button>
+                        </template>
+                        <template lwc:if={canSendToAsana}>
+                            <lightning-button
+                                class="send-button"
+                                label="Send to Asana"
+                                variant="brand"
+                                disabled={busy}
+                                onclick={handleSendToAsana}
+                            ></lightning-button>
+                        </template>
+                        <lightning-button
+                            class="events-toggle slds-m-left_x-small"
+                            variant="base"
+                            label={eventsLabel}
+                            disabled={busy}
+                            onclick={handleToggleEvents}
+                        ></lightning-button>
+                    </div>
+
+                    <template lwc:if={showEvents}>
+                        <template lwc:if={hasEvents}>
+                            <ul class="slds-has-dividers_bottom-space slds-m-top_x-small events">
+                                <template for:each={events} for:item="event">
+                                    <li key={event.key} class={event.itemClass}>
+                                        <div class="slds-grid slds-grid_vertical-align-start">
+                                            <lightning-icon
+                                                icon-name={event.iconName}
+                                                variant={event.iconVariant}
+                                                size="xx-small"
+                                                alternative-text={event.status}
+                                                class="slds-m-right_x-small slds-m-top_xx-small"
+                                            ></lightning-icon>
+                                            <div class="slds-col">
+                                                <p class="slds-text-body_small">
+                                                    <span class="event-direction slds-text-title_bold"
+                                                        >{event.direction}</span
+                                                    >
+                                                    <span class="slds-text-color_weak slds-m-left_x-small event-when"
+                                                        >{event.occurred}</span
+                                                    >
+                                                </p>
+                                                <p class="slds-text-body_small event-message">{event.message}</p>
+                                                <template lwc:if={event.note}>
+                                                    <p class="slds-text-body_small slds-text-color_weak event-note">
+                                                        {event.note}
+                                                    </p>
+                                                </template>
+                                            </div>
+                                        </div>
+                                    </li>
+                                </template>
+                            </ul>
+                        </template>
+                    </template>
+                </div>
+            </template>
+        </div>
+    </lightning-card>
+</template>

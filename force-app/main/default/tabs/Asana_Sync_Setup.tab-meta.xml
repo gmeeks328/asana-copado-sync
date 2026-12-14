@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomTab xmlns="http://soap.sforce.com/2006/04/metadata">
+    <description>Connect Asana, map Asana projects, sections and fields to Copado, and run the Asana sync.</description>
+    <label>Asana Sync Setup</label>
+    <lwcComponent>asanaSyncSetup</lwcComponent>
+    <motif>Custom19: Wrench</motif>
+</CustomTab>

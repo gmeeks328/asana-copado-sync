@@ -1,0 +1,173 @@
+# Asana Copado Sync: admin guide
+
+This guide is for the Salesforce admin who installs and supports the sync. For installation, start
+with [INSTALL.md](INSTALL.md). For what Copado users see, read [USER-GUIDE.md](USER-GUIDE.md).
+
+## How the sync works
+
+```
+Asana ── poll (tasks modified since the last poll) ─────────────▶ Copado user stories
+      ◀─ outbox (changed Copado fields, sent right away or at the next poll) ─┘
+nightly check: re-reads every task, repairs drift in both directions, clears old log rows
+```
+
+- **Asana to Copado.** On each poll the sync reads the tasks modified since the last poll in every
+  mapped Asana project (and the intake project, if you use one). Each linked task updates its user
+  story; each new task creates a story in the mapped Copado project. Only mapped fields are written,
+  and only when they changed. The first poll reads every task, which is the initial import.
+- **Copado to Asana.** Saving a user story records which mapped fields changed in an outbox, in the
+  same transaction, so a change is never lost. For users with **Asana User** or **Asana Sync Admin**,
+  the change is sent within seconds. Changes by anyone else (including Copado's own automation and
+  flows) are sent at the next poll. Failed sends are retried with growing pauses (15 minutes, then
+  30, then 60, up to 12 hours apart) and parked as **Failed** after 8 attempts (about 28 hours).
+- **Linking.** Every synced task gets the story number and status in its **Copado Story** field, and
+  a link to the story as an attachment. A task whose **Copado Story** field names an existing,
+  unlinked story is linked to it instead of creating a duplicate.
+- **Nightly check.** Reads every task of every mapped project, applies anything the polls missed,
+  queues Copado values that never reached Asana, reports linked stories whose task left its project
+  (it never deletes anything), and deletes sync log rows older than the retention period (30 days by
+  default; *Log Retention Days* in Asana Integration Settings).
+
+Polling and the nightly check run as the admin who scheduled them. If that user is deactivated, the
+jobs stop: schedule them again from the tab as another admin.
+
+## Mappings
+
+All mappings are edited in **Asana Sync Setup** → **Mappings** and saved as custom metadata records
+(`Asana Project Mapping`, `Asana Status Mapping`, `Asana Field Mapping`). Because they are metadata,
+you can promote them from a sandbox to production with Copado like any other change.
+
+### Projects and statuses
+
+Each mapped Asana project names its Copado project, and where the status comes from:
+
+- **Sections** (the default): each section of the Asana project means one Copado status.
+- **A single-select field**: each option of a single-select custom field means one Copado status.
+  Use this when the project's sections mean something else (for example, teams).
+
+For each section (or option):
+
+- **Copado status** is the status a story gets when its task is there. Leave it at *(not mapped)*
+  and tasks there keep their story's current status.
+- **Marks the task complete**: when a story reaches this status, the task is completed in Asana.
+  A task completed in Asana gives its story this status.
+
+When a story's status changes in Copado, its task moves to the first section mapped to that status.
+**Other Copado statuses** (folded under the table) says where the remaining statuses send the task.
+For example, *Ready for Testing* and *Testing In Progress* can both send the task to *Review*. A
+finer Copado status is never overwritten by the poll: a story in *Testing In Progress* whose task sits
+in *Review* keeps its status. The same goes for a status that sends the task nowhere: the story's
+status changes only when someone changes the task's status in Asana (another section, field value or
+completion), not when the task is edited in other ways.
+
+### Fields
+
+Each field mapping has a direction:
+
+| Direction | Meaning |
+|---|---|
+| Both ways | Changes on either side are copied to the other. |
+| Asana to Copado | Asana is the source. Copado edits are overwritten at the next change in Asana. |
+| Copado to Asana | Copado is the source. Asana edits are not copied back. |
+
+The Copado field list only offers fields that can hold the Asana value. Notes:
+
+- **Description** maps to a rich text field (Functional Specifications by default). Formatting
+  (bold, italics, lists, links) survives in both directions; anything Asana cannot show is simplified.
+- **Assignee** maps to a user lookup (Developer by default). People are matched by email address,
+  so a Copado user and their Asana account must share an email.
+- **Custom fields** of type text, number, single-select, multi-select, date and people can be
+  mapped. Single-select options are matched by name to picklist values.
+- **Status** is mapped once, as a field mapping; its values come from the project's status table.
+
+### Saving
+
+Saving does two things: it adds the **Copado Story** text field to every newly mapped Asana project
+(the sync user must be allowed to edit the project), and it deploys the mapping records. The
+deployment finishes in a few seconds; **Show recent activity** records it.
+
+> **Managed package installs:** saving deploys metadata from Apex. If the package is installed as a
+> managed package that is not AppExchange-certified, switch on **Setup** → **Apex Settings** →
+> **Deploy Metadata from Non-Certified Package Versions via Apex** first.
+
+Removing a project or field mapping deactivates its record rather than deleting it (custom metadata
+cannot be deleted from Apex). Removed records are ignored by the sync.
+
+## Permission sets
+
+| Permission set | For | Gives |
+|---|---|---|
+| **Asana Sync Admin** | Admins who set up and support the sync | The setup tab, the Asana credential, the sync log and outbox, edit access to the story's Asana fields. Their changes are sent right away. |
+| **Asana User** | Copado users who work with Asana | Use of the Asana credential (they never see the token): their changes are sent right away. The Asana panel, Sync now and Send to Asana. |
+| **Asana Viewer** | Anyone else who should see the Asana link | The Asana panel and sync history, read-only. Their changes reach Asana at the next poll. |
+
+Users without any of these can still edit stories: their changes reach Asana at the next poll.
+
+## Sending stories to Asana (intake)
+
+Stories usually start in Asana. To let Copado users create the Asana task for a story that started in
+Copado, use Asana's own Salesforce integration, *Salesforce in Asana*, with one rule. The sync then
+links the new task to its story and moves it to the right project.
+
+1. **Create an intake project** in Asana, for example *Copado Intake*. Add the sync user as a member.
+2. In **Asana Sync Setup**, step **Create Asana tasks from Copado**, choose that project. The sync
+   adds the **Copado Story** field to it.
+3. In the intake project, open **Customize** → **Rules** → **Add rule** → **Create custom rule**.
+4. **Trigger:** choose **Salesforce**, connect your Salesforce org if asked, and pick the
+   *User Story* object (`copado__User_Story__c`), triggered when a record is updated, with the
+   condition **Asana Intake** equals **Send to Asana**.
+5. **Action:** **Create task** in this project. Start the task name with the story number:
+   `{Name} {User Story Title}` (insert the Salesforce field values from the variable picker). If the
+   action lets you set custom fields, also set **Copado Story** to `{Name}`.
+6. Give the rule a name and **Publish** it.
+
+To use it, a user opens a story and chooses **Send to Asana** on the Asana panel (or sets *Asana
+Intake* to *Send to Asana*). The rule creates the task. At the next poll, the sync:
+
+- finds the story named at the start of the task name (or in **Copado Story**),
+- links the task and sets *Asana Intake* to **Linked**,
+- moves the task to the Asana project mapped to the story's Copado project (if none is mapped, the
+  task stays in the intake project), and
+- writes the story's mapped fields to the task.
+
+A story is never linked to two tasks. If the rule ever creates a second task for an already-linked
+story, the sync skips it, logs why, and you can delete it in Asana.
+
+The Asana panel offers **Send to Asana** only when an intake project is chosen and the user can edit
+*Asana Intake* (Asana User or Asana Sync Admin).
+
+## Troubleshooting
+
+- **Get started** → *things to check* lists configuration problems: a mapped Copado field that no
+  longer exists, a missing workspace, polling not scheduled, and so on.
+- **Show recent activity** in the tab, and the **Asana Sync Logs** records, show every sync action
+  and error. Errors name the task and story.
+- **The outbox** (*Asana Outbox* records) holds Copado changes waiting to be sent. *Failed* rows have
+  given up; their *Last Error* says why. **Sync now** on the story's Asana panel, or any new change
+  to the story, tries again.
+- **A Copado status change did not move the task:** the status may not be mapped to a section for
+  that project (see *Other Copado statuses*), or the editing user has no Asana User and the next
+  poll has not run yet.
+- **A new Asana task did not create a story:** check that its project is mapped, that its Copado
+  project still exists, and that the sync user is a member of the Asana project.
+- **"Asana did not accept the token"** (or every call fails with 401): first check **Setup → Named
+  Credentials → Asana API**. *Generate Authorization Header* must be **off** and *Allow Formulas in
+  HTTP Header* must be **on**. The token travels in a formula header that Salesforce only fills in
+  with those two settings. The package ships them this way, and **Get started** flags it if either
+  one is changed. If both are right, the token was cut short, revoked, or its Asana user
+  deactivated: create a new token and save it again in step 2.
+- **"We couldn't access the credential"**: the running user lacks Asana Sync Admin or Asana User.
+
+Record-triggered flows that change a story's status (Copado ships several) are ordinary Copado
+changes: the sync sends them to Asana like any edit.
+
+## Data and privacy
+
+- Only mapped fields leave Salesforce, and only to Asana (`app.asana.com`) through the **Asana_API**
+  named credential. The sync also writes the story number, status and a link to the story into Asana.
+- The Asana token is stored encrypted in the **Asana** external credential. No user can read it back,
+  including admins. Users get access to it through the permission sets.
+- The sync log stores task and story identifiers and short messages, and is cleared after the
+  retention period.
+- Nothing in the package names your org, your users or your Asana workspace: those live in your org's
+  settings and mapping records, created from the setup tab.

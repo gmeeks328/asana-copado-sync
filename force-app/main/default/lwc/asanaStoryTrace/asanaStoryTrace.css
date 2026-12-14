@@ -1,0 +1,13 @@
+.loading-area {
+    min-height: 4rem;
+}
+
+.events .event-message,
+.outbox-error {
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+
+.state-badge {
+    margin-right: 0.5rem;
+}

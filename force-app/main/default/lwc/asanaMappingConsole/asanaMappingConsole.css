@@ -1,0 +1,21 @@
+.loading-area {
+    min-height: 6rem;
+}
+
+.busy-spinner {
+    z-index: 10;
+}
+
+.project {
+    border: 1px solid #e5e5e5;
+    border-radius: 0.25rem;
+}
+
+.picker {
+    min-width: 14rem;
+}
+
+.status-table td,
+.field-table td {
+    vertical-align: middle;
+}

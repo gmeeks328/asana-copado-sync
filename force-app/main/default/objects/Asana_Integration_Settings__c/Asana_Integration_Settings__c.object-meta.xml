@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomObject xmlns="http://soap.sforce.com/2006/04/metadata">
+    <customSettingsType>Hierarchy</customSettingsType>
+    <description>Org-wide settings for the Asana sync, kept on the org default record. The Asana Sync Setup tab fills them in.</description>
+    <enableFeeds>false</enableFeeds>
+    <label>Asana Integration Settings</label>
+    <visibility>Public</visibility>
+</CustomObject>
