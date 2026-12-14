@@ -158,9 +158,10 @@ public with sharing class AsanaSetupController {
     public static SetupStatus setIntakeProject(String projectGid, String projectName) {
         requireEdit();
         String gid = gidOrNull(projectGid, 'project');
+        String storyFieldGid;
         if (gid != null) {
             try {
-                AsanaSetup.prepareProject(gid);
+                storyFieldGid = AsanaSetup.prepareProject(gid);
             } catch (Exception e) {
                 throw readable(
                     'Could not add the "' +
@@ -172,6 +173,7 @@ public with sharing class AsanaSetupController {
         }
         Asana_Integration_Settings__c settings = orgDefaults();
         settings.Intake_Project_Gid__c = gid;
+        settings.Intake_Story_Field_Gid__c = storyFieldGid;
         settings.Intake_Project_Name__c = String.isBlank(settings.Intake_Project_Gid__c) || projectName == null
             ? null
             : projectName.abbreviate(255);

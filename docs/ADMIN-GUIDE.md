@@ -127,7 +127,8 @@ Intake* to *Send to Asana*). The rule creates the task. At the next poll, the sy
 - finds the story named at the start of the task name (or in **Copado Story**),
 - links the task and sets *Asana Intake* to **Linked**,
 - moves the task to the Asana project mapped to the story's Copado project (if none is mapped, the
-  task stays in the intake project), and
+  task stays in the intake project), and empties the intake project's **Copado Story**, so the moved
+  task shows only its new project's **Copado Story**, and
 - writes the story's mapped fields to the task.
 
 A story is never linked to two tasks. If the rule ever creates a second task for an already-linked

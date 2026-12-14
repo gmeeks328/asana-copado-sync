@@ -11,9 +11,12 @@
 public without sharing class AsanaOutboundQueueable implements Queueable, Database.AllowsCallouts {
     @TestVisible
     private static final Integer MAX_ROWS_PER_RUN = 25;
-    /** Callouts kept free per story: update, route (2), section move, attachment check and add, a lookup. */
+    /**
+     * Callouts kept free per story: update, route (3), section move, attachment check and add, a
+     * lookup.
+     */
     @TestVisible
-    private static final Integer CALLOUTS_PER_STORY = 7;
+    private static final Integer CALLOUTS_PER_STORY = 8;
 
     public void execute(QueueableContext context) {
         AsanaSyncConfig cfg = AsanaSyncConfig.get();
@@ -256,6 +259,7 @@ public without sharing class AsanaOutboundQueueable implements Queueable, Databa
                         sectionGid = null;
                     }
                     client.send('POST', taskPath + '/addProject', add);
+                    clearIntakeStoryField(taskPath);
                     client.send(
                         'POST',
                         taskPath + '/removeProject',
@@ -278,6 +282,31 @@ public without sharing class AsanaOutboundQueueable implements Queueable, Databa
                 outcome.sent.add('story link');
             }
             return outcome;
+        }
+
+        /**
+         * Empties the intake project's own "Copado Story" field, which the intake rule filled in:
+         * Asana keeps the value on a task that leaves the project, so the task would show two
+         * "Copado Story" fields. Once the value is gone (e.g. when a retry repeats the move) Asana
+         * answers 400 because the field is no longer on the task, which is fine.
+         */
+        private void clearIntakeStoryField(String taskPath) {
+            if (cfg.intakeStoryFieldGid == null) {
+                return;
+            }
+            try {
+                client.send(
+                    'PUT',
+                    taskPath,
+                    new Map<String, Object>{
+                        'custom_fields' => new Map<String, Object>{ cfg.intakeStoryFieldGid => null }
+                    }
+                );
+            } catch (AsanaClient.AsanaException e) {
+                if (!e.permanent) {
+                    throw e;
+                }
+            }
         }
 
         /** Adds the link to the story as an attachment, unless the task already has it. */

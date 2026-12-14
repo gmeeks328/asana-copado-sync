@@ -129,6 +129,8 @@ public inherited sharing class AsanaSyncConfig {
     public Boolean syncEnabled = false;
     public String workspaceGid;
     public String intakeProjectGid;
+    /** The intake project's own "Copado Story" field, emptied when a task leaves the project. */
+    public String intakeStoryFieldGid;
     public Datetime lastPolledAt;
     public Integer logRetentionDays = DEFAULT_LOG_RETENTION_DAYS;
     public List<ProjectMapping> projects = new List<ProjectMapping>();
@@ -166,6 +168,7 @@ public inherited sharing class AsanaSyncConfig {
         cfg.syncEnabled = settings.Sync_Enabled__c == true;
         cfg.workspaceGid = blankToNull(settings.Workspace_Gid__c);
         cfg.intakeProjectGid = blankToNull(settings.Intake_Project_Gid__c);
+        cfg.intakeStoryFieldGid = blankToNull(settings.Intake_Story_Field_Gid__c);
         cfg.lastPolledAt = settings.Last_Polled_At__c;
         if (settings.Log_Retention_Days__c != null && settings.Log_Retention_Days__c > 0) {
             cfg.logRetentionDays = settings.Log_Retention_Days__c.intValue();

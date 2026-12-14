@@ -146,6 +146,7 @@ private class AsanaSyncConfigTest {
             Sync_Enabled__c = true,
             Workspace_Gid__c = ' ' + AsanaTestFactory.WORKSPACE_GID + ' ',
             Intake_Project_Gid__c = '',
+            Intake_Story_Field_Gid__c = ' ' + AsanaTestFactory.STORY_FIELD_GID,
             Log_Retention_Days__c = 7,
             Last_Polled_At__c = Datetime.newInstanceGmt(2026, 10, 1, 12, 0, 0)
         );
@@ -156,6 +157,7 @@ private class AsanaSyncConfigTest {
         Assert.isTrue(cfg.syncEnabled);
         Assert.areEqual(AsanaTestFactory.WORKSPACE_GID, cfg.workspaceGid, 'trimmed');
         Assert.isNull(cfg.intakeProjectGid);
+        Assert.areEqual(AsanaTestFactory.STORY_FIELD_GID, cfg.intakeStoryFieldGid);
         Assert.areEqual(7, cfg.logRetentionDays);
         Assert.areEqual(Datetime.newInstanceGmt(2026, 10, 1, 12, 0, 0), cfg.lastPolledAt);
         Assert.isTrue(cfg === AsanaSyncConfig.get(), 'loaded once per transaction');
