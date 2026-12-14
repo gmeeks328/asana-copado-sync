@@ -8,6 +8,7 @@ public class AsanaTestFactory {
     public static final String WORKSPACE_GID = '9000000000000001';
     public static final String PROJECT_GID = '1000000000000001';
     public static final String INTAKE_GID = '1000000000000099';
+    public static final String INTAKE_STORY_FIELD_GID = '3000000000000099';
     public static final String SECTION_TODO = '2000000000000001';
     public static final String SECTION_DOING = '2000000000000002';
     public static final String SECTION_DONE = '2000000000000003';
@@ -45,6 +46,7 @@ public class AsanaTestFactory {
         cfg.syncEnabled = true;
         cfg.workspaceGid = WORKSPACE_GID;
         cfg.intakeProjectGid = INTAKE_GID;
+        cfg.intakeStoryFieldGid = INTAKE_STORY_FIELD_GID;
         AsanaSyncConfig.ProjectMapping project = new AsanaSyncConfig.ProjectMapping(
             PROJECT_GID,
             'Acme Web',
@@ -210,7 +212,18 @@ public class AsanaTestFactory {
         public List<HttpRequest> requests = new List<HttpRequest>();
 
         public AsanaMock reply(String method, String pathPattern, Integer status, String body) {
-            routes.add(new List<Object>{ method, Pattern.compile(pathPattern), status, body });
+            return replyIfBodyContains(method, pathPattern, null, status, body);
+        }
+
+        /** Like reply(), for requests whose body contains bodyPart. */
+        public AsanaMock replyIfBodyContains(
+            String method,
+            String pathPattern,
+            String bodyPart,
+            Integer status,
+            String body
+        ) {
+            routes.add(new List<Object>{ method, Pattern.compile(pathPattern), status, body, bodyPart });
             return this;
         }
 
@@ -222,7 +235,12 @@ public class AsanaTestFactory {
             res.setStatusCode(200);
             res.setBody('{"data":{}}');
             for (List<Object> route : routes) {
-                if ((String) route[0] == req.getMethod() && ((Pattern) route[1]).matcher(path).find()) {
+                String bodyPart = (String) route[4];
+                if (
+                    (String) route[0] == req.getMethod() &&
+                    ((Pattern) route[1]).matcher(path).find() &&
+                    (bodyPart == null || (req.getBody() != null && req.getBody().contains(bodyPart)))
+                ) {
                     res.setStatusCode((Integer) route[2]);
                     res.setBody((String) route[3]);
                     break;

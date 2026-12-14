@@ -148,27 +148,63 @@ private class AsanaOutboundTest {
             AsanaTestFactory.bodyData(mock.sent('POST', '/tasks/' + TASK + '/removeProject')[0]).get('project')
         );
         Assert.isTrue(mock.sent('POST', '/sections/').isEmpty(), 'no second section move');
-        Map<String, Object> body = AsanaTestFactory.bodyData(mock.sent('PUT', '/tasks/')[0]);
+        List<String> calls = new List<String>();
+        for (HttpRequest req : mock.requests) {
+            calls.add(req.getMethod() + ' ' + AsanaTestFactory.path(req));
+        }
+        String task = '/tasks/' + TASK;
+        Assert.areEqual(
+            new List<String>{
+                'POST ' +
+                task +
+                '/addProject', // the project's own fields can only be set on a task in it
+                'PUT ' +
+                task, // empties the intake field while the task is still in the intake project
+                'POST ' +
+                task +
+                '/removeProject',
+                'PUT ' + task
+            },
+            calls
+        );
+        List<HttpRequest> updates = mock.sent('PUT', task);
+        Map<String, Object> cleared = customFields(AsanaTestFactory.bodyData(updates[0]));
+        Assert.areEqual(new Set<String>{ AsanaTestFactory.INTAKE_STORY_FIELD_GID }, cleared.keySet());
+        Assert.isNull(cleared.get(AsanaTestFactory.INTAKE_STORY_FIELD_GID), 'emptied');
+        Map<String, Object> body = AsanaTestFactory.bodyData(updates[1]);
         Assert.areEqual(false, body.get('completed'));
         Assert.isTrue(customFields(body).containsKey(AsanaTestFactory.STORY_FIELD_GID));
-        Assert.isTrue(
-            position(mock, 'POST', '/addProject') < position(mock, 'PUT', '/tasks/'),
-            'the project\'s own fields can only be set once the task is in the project'
-        );
         Assert.areEqual(
             AsanaSyncConfig.statusKey(AsanaTestFactory.SECTION_DOING, false),
             linkedStory().Asana_Status_Key__c
         );
     }
 
-    private static Integer position(AsanaTestFactory.AsanaMock mock, String method, String pathPart) {
-        for (Integer i = 0; i < mock.requests.size(); i++) {
-            HttpRequest req = mock.requests[i];
-            if (req.getMethod() == method && AsanaTestFactory.path(req).contains(pathPart)) {
-                return i;
-            }
-        }
-        return -1;
+    @IsTest
+    static void aMoveRepeatedByARetryDoesNotFailOnTheEmptiedIntakeField() {
+        AsanaTestFactory.config();
+        copado__User_Story__c story = linkedStory();
+        story.copado__Status__c = AsanaTestFactory.statusValues(4)[1];
+        stampQuietly(story);
+        record(story.Id, new Set<String>{ 'copado__Status__c', AsanaOutbox.ROUTE });
+        // An earlier try emptied the field and moved the task, so the field is no longer on it.
+        AsanaTestFactory.AsanaMock mock = new AsanaTestFactory.AsanaMock()
+            .replyIfBodyContains(
+                'PUT',
+                '^/tasks/' + TASK + '$',
+                AsanaTestFactory.INTAKE_STORY_FIELD_GID,
+                400,
+                AsanaTestFactory.error(
+                    'Custom field with ID ' + AsanaTestFactory.INTAKE_STORY_FIELD_GID + ' is not on given object'
+                )
+            );
+
+        drain(mock);
+
+        Assert.areEqual(2, mock.sent('PUT', '/tasks/' + TASK).size(), 'the fields are still sent');
+        Assert.areEqual(1, mock.sent('POST', '/removeProject').size());
+        Assert.areEqual(0, outbox().size(), 'nothing left to retry');
+        Assert.isTrue(onlyLogMessage().startsWith('Sent status, move to'), onlyLogMessage());
     }
 
     @IsTest

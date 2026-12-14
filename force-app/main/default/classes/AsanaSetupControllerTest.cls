@@ -150,6 +150,11 @@ private class AsanaSetupControllerTest {
         );
         Assert.areEqual(AsanaTestFactory.INTAKE_GID, status.intakeProjectGid);
         Assert.areEqual('Copado Intake', status.intakeProjectName);
+        Assert.areEqual(
+            AsanaTestFactory.STORY_FIELD_GID,
+            Asana_Integration_Settings__c.getOrgDefaults().Intake_Story_Field_Gid__c,
+            'remembers the intake project\'s own field, to empty it when a task leaves'
+        );
         Assert.isTrue(stepNamed(status, 'intake').done);
         Assert.areEqual(
             1,
@@ -159,6 +164,7 @@ private class AsanaSetupControllerTest {
         status = AsanaSetupController.setIntakeProject(null, 'ignored');
         Assert.isNull(status.intakeProjectGid);
         Assert.isNull(status.intakeProjectName);
+        Assert.isNull(Asana_Integration_Settings__c.getOrgDefaults().Intake_Story_Field_Gid__c);
     }
 
     @IsTest
