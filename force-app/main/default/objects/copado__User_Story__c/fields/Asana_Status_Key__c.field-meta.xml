@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Asana_Status_Key__c</fullName>
+    <description>The Asana status (section or status option, and whether the task is complete) this story last agreed with. The sync applies an Asana status only when it differs from this, so a Copado status that Asana cannot show is not overwritten. Set by the sync; do not edit.</description>
+    <externalId>false</externalId>
+    <label>Asana Status (last synced)</label>
+    <length>64</length>
+    <required>false</required>
+    <type>Text</type>
+    <unique>false</unique>
+</CustomField>

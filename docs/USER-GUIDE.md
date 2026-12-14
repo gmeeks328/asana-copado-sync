@@ -28,8 +28,8 @@ story in its attachments.
 
 - **Status:** change the story's status as usual. The task moves to the matching section. Copado
   often has finer statuses than Asana has sections (for example *Ready for Testing* and *Testing In
-  Progress* may both be *Review* in Asana). Your finer status is kept: the sync does not overwrite it
-  while the task stays in the matching section.
+  Progress* may both be *Review* in Asana). Your status is kept, even one that has no Asana section:
+  the sync changes it only when someone changes the task's status in Asana.
 - **Edits:** title, description, developer and other mapped fields reach Asana.
 
 ## The Asana panel on a user story

@@ -152,6 +152,14 @@ public inherited sharing class AsanaSyncConfig {
         instance = null;
     }
 
+    /**
+     * What a story remembers of the Asana status it last agreed with (Asana_Status_Key__c): the
+     * section or status option gid, and whether the task is complete.
+     */
+    public static String statusKey(String valueGid, Boolean completed) {
+        return (valueGid == null ? '' : valueGid) + (completed == true ? ':done' : '');
+    }
+
     private static AsanaSyncConfig load() {
         AsanaSyncConfig cfg = new AsanaSyncConfig();
         Asana_Integration_Settings__c settings = Asana_Integration_Settings__c.getOrgDefaults();

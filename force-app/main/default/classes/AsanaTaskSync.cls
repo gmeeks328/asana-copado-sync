@@ -84,7 +84,15 @@ public without sharing class AsanaTaskSync {
                 String statusProject = story.Asana_Project_Gid__c != null ? story.Asana_Project_Gid__c : projectGid;
                 String statusField = cfg.statusField();
                 Object oldStatus = statusField == null ? null : story.get(statusField);
-                change.changed = applyFields(task, story, statusProject, userIds, change.notes, waiting.get(story.Id));
+                change.changed = applyFields(
+                    task,
+                    story,
+                    statusProject,
+                    userIds,
+                    change.notes,
+                    waiting.get(story.Id),
+                    true
+                );
                 if (statusField != null && story.get(statusField) != oldStatus) {
                     change.send.add(AsanaOutbox.LINK); // refresh "US-... · <status>" on the task
                 }
@@ -145,7 +153,7 @@ public without sharing class AsanaTaskSync {
                         Asana_Project_Gid__c = projectGid
                     );
                     change.story.put('copado__Project__c', copadoProjectId);
-                    change.changed = applyFields(task, change.story, projectGid, userIds, change.notes, null);
+                    change.changed = applyFields(task, change.story, projectGid, userIds, change.notes, null, true);
                     change.send.add(AsanaOutbox.ATTACH);
                 }
             }
@@ -315,7 +323,8 @@ public without sharing class AsanaTaskSync {
             }
             String statusProject = story.Asana_Project_Gid__c != null ? story.Asana_Project_Gid__c : projectGid;
             copado__User_Story__c asanaView = story.clone(true, true);
-            applyFields(task, asanaView, statusProject, userIds, new List<String>(), null);
+            // What Asana itself shows, even where Copado's status stands because Asana's did not change.
+            applyFields(task, asanaView, statusProject, userIds, new List<String>(), null, false);
             Set<String> differing = new Set<String>();
             for (AsanaSyncConfig.FieldMapping m : cfg.inboundFields()) {
                 if (!m.isOutbound() || sameValue(story.get(m.copadoField), asanaView.get(m.copadoField))) {
@@ -348,14 +357,19 @@ public without sharing class AsanaTaskSync {
         return result;
     }
 
-    /** Applies inbound field mappings and returns the labels of the fields whose Copado value changed. */
+    /**
+     * Applies inbound field mappings and returns the labels of the fields whose Copado value changed.
+     * With keepUnchangedStatus, a status Asana has not changed since the last sync leaves the story's
+     * status alone, and the story remembers the status Asana shows now.
+     */
     private List<String> applyFields(
         AsanaTask task,
         copado__User_Story__c story,
         String statusProjectGid,
         Map<String, Id> userIds,
         List<String> notes,
-        Set<String> waitingFields
+        Set<String> waitingFields,
+        Boolean keepUnchangedStatus
     ) {
         List<String> changed = new List<String>();
         for (AsanaSyncConfig.FieldMapping m : cfg.inboundFields()) {
@@ -365,7 +379,7 @@ public without sharing class AsanaTaskSync {
             Object value;
             Boolean skip = false;
             if (entry.kind == AsanaFieldCatalog.ValueKind.STATUS) {
-                value = statusValue(task, (String) current, statusProjectGid, notes);
+                value = statusValue(task, story, statusProjectGid, notes, keepUnchangedStatus);
                 skip = value == null;
             } else if (AsanaFieldCatalog.needsUserMatch(m, d)) {
                 Object raw = AsanaFieldCatalog.rawValue(task, m, statusProjectGid, false);
@@ -412,11 +426,25 @@ public without sharing class AsanaTaskSync {
     }
 
     /**
-     * The Copado status a task implies. Copado has more statuses than a project has sections: if
-     * the current status already sends the task where it is (e.g. Ready For Testing -> In Review),
-     * the finer status is kept.
+     * The Copado status a task implies. Copado has more statuses than a project has sections, so a
+     * finer Copado status is kept:
+     *  - while Asana's status has not changed since the story last agreed with it
+     *    (Asana_Status_Key__c), whatever the Copado status is, mapped or not. Writing the "Copado
+     *    Story" field changes the task's modified_at, so the poll reads the task again after every
+     *    Copado change, but only a status change made in Asana may change Copado's status. A linked
+     *    story that has not recorded Asana's status yet (adopted: Copado's values won) keeps its
+     *    status and starts recording;
+     *  - and when the current status already sends the task where it is (e.g. Ready For Testing ->
+     *    In Review).
      */
-    private String statusValue(AsanaTask task, String current, String projectGid, List<String> notes) {
+    private String statusValue(
+        AsanaTask task,
+        copado__User_Story__c story,
+        String projectGid,
+        List<String> notes,
+        Boolean keepUnchangedStatus
+    ) {
+        String current = (String) story.get(cfg.statusField());
         AsanaSyncConfig.ProjectMapping project = cfg.projectFor(projectGid);
         if (project == null) {
             return null; // e.g. still in the intake project: no status table there
@@ -431,6 +459,14 @@ public without sharing class AsanaTaskSync {
             AsanaTask.Membership membership = task.membership(projectGid);
             valueGid = membership?.sectionGid;
             valueName = membership?.sectionName;
+        }
+        if (keepUnchangedStatus) {
+            String key = AsanaSyncConfig.statusKey(valueGid, task.completed);
+            String lastKey = story.Asana_Status_Key__c;
+            story.Asana_Status_Key__c = key;
+            if (current != null && (lastKey == null || key.equals(lastKey))) {
+                return current;
+            }
         }
         AsanaSyncConfig.StatusMapping target = cfg.outboundStatusFor(projectGid, current);
         Boolean consistent =
@@ -499,7 +535,8 @@ public without sharing class AsanaTaskSync {
             'asana_modified_at__c',
             'asana_project_gid__c',
             'asana_url__c',
-            'asana_intake__c'
+            'asana_intake__c',
+            'asana_status_key__c'
         };
         for (AsanaSyncConfig.FieldMapping m : cfg.fields) {
             fieldNames.add(m.copadoField.toLowerCase());

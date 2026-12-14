@@ -56,7 +56,9 @@ When a story's status changes in Copado, its task moves to the first section map
 **Other Copado statuses** (folded under the table) says where the remaining statuses send the task.
 For example, *Ready for Testing* and *Testing In Progress* can both send the task to *Review*. A
 finer Copado status is never overwritten by the poll: a story in *Testing In Progress* whose task sits
-in *Review* keeps its status.
+in *Review* keeps its status. The same goes for a status that sends the task nowhere: the story's
+status changes only when someone changes the task's status in Asana (another section, field value or
+completion), not when the task is edited in other ways.
 
 ### Fields
 

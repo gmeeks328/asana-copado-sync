@@ -120,6 +120,11 @@ private class AsanaOutboundTest {
         Assert.isTrue(form.contains('Copado ' + story.Name), form);
         Assert.areEqual(0, outbox().size(), 'sent rows are removed');
         Assert.isNotNull(linkedStory().Asana_Last_Synced__c);
+        Assert.areEqual(
+            AsanaSyncConfig.statusKey(AsanaTestFactory.SECTION_DONE, true),
+            linkedStory().Asana_Status_Key__c,
+            'the story remembers the status it gave the task'
+        );
         Assert.isTrue(onlyLogMessage().startsWith('Sent name, status, assignee, story link'), onlyLogMessage());
         Assert.isTrue(AsanaOutbox.drainRequested, 'checks for more due rows');
     }
@@ -143,7 +148,27 @@ private class AsanaOutboundTest {
             AsanaTestFactory.bodyData(mock.sent('POST', '/tasks/' + TASK + '/removeProject')[0]).get('project')
         );
         Assert.isTrue(mock.sent('POST', '/sections/').isEmpty(), 'no second section move');
-        Assert.areEqual(false, AsanaTestFactory.bodyData(mock.sent('PUT', '/tasks/')[0]).get('completed'));
+        Map<String, Object> body = AsanaTestFactory.bodyData(mock.sent('PUT', '/tasks/')[0]);
+        Assert.areEqual(false, body.get('completed'));
+        Assert.isTrue(customFields(body).containsKey(AsanaTestFactory.STORY_FIELD_GID));
+        Assert.isTrue(
+            position(mock, 'POST', '/addProject') < position(mock, 'PUT', '/tasks/'),
+            'the project\'s own fields can only be set once the task is in the project'
+        );
+        Assert.areEqual(
+            AsanaSyncConfig.statusKey(AsanaTestFactory.SECTION_DOING, false),
+            linkedStory().Asana_Status_Key__c
+        );
+    }
+
+    private static Integer position(AsanaTestFactory.AsanaMock mock, String method, String pathPart) {
+        for (Integer i = 0; i < mock.requests.size(); i++) {
+            HttpRequest req = mock.requests[i];
+            if (req.getMethod() == method && AsanaTestFactory.path(req).contains(pathPart)) {
+                return i;
+            }
+        }
+        return -1;
     }
 
     @IsTest
@@ -361,6 +386,7 @@ private class AsanaOutboundTest {
         Map<String, Object> body = AsanaTestFactory.bodyData(mock.sent('PUT', '/tasks/')[0]);
         Assert.areEqual('<body>Hi <strong>there</strong></body>', body.get('html_notes'));
         Assert.isFalse(body.containsKey('completed'));
+        Assert.isNull(linkedStory().Asana_Status_Key__c, 'Asana\'s status did not change');
         Assert.isTrue(onlyLogMessage().contains('has no Asana status mapping'), onlyLogMessage());
     }
 
@@ -447,6 +473,7 @@ private class AsanaOutboundTest {
                 copado__User_Story_Title__c,
                 copado__Developer__c,
                 Asana_Task_Gid__c,
+                Asana_Status_Key__c,
                 Asana_Last_Synced__c
             FROM copado__User_Story__c
             WHERE Asana_Project_Gid__c = :AsanaTestFactory.PROJECT_GID

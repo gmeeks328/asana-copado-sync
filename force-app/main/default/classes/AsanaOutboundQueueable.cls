@@ -58,7 +58,15 @@ public without sharing class AsanaOutboundQueueable implements Queueable, Databa
                     story.Id,
                     outcome.summary()
                 );
-                synced.add(new copado__User_Story__c(Id = story.Id, Asana_Last_Synced__c = Datetime.now()));
+                copado__User_Story__c done = new copado__User_Story__c(
+                    Id = story.Id,
+                    Asana_Last_Synced__c = Datetime.now()
+                );
+                if (outcome.statusKey != null) {
+                    // The status Asana shows now, so the next poll keeps Copado's status (AsanaTaskSync).
+                    done.Asana_Status_Key__c = outcome.statusKey;
+                }
+                synced.add(done);
             } catch (Exception e) {
                 Boolean permanent =
                     e instanceof AsanaClient.AsanaException && ((AsanaClient.AsanaException) e).permanent;
@@ -74,7 +82,7 @@ public without sharing class AsanaOutboundQueueable implements Queueable, Databa
                     story.Asana_Task_Gid__c,
                     story.Id,
                     'Could not update the Asana task' +
-                        (gone ? ': it was deleted, or the Asana token can no longer see it.' : '') +
+                        (gone ? ': it was deleted, or the Asana token can no longer see it.' : permanent ? '.' : '') +
                         (permanent
                             ? ' Asana refused the change, so it is not retried; the next change to this story sends it again: '
                             : '; will retry: ') +
@@ -209,6 +217,9 @@ public without sharing class AsanaOutboundQueueable implements Queueable, Databa
                                 sectionGid = target.valueGid;
                             }
                             outcome.sent.add('status');
+                            if (target.valueGid != null) {
+                                outcome.statusKey = AsanaSyncConfig.statusKey(target.valueGid, target.completesTask);
+                            }
                         }
                     }
                     when 'custom_field' {
@@ -233,9 +244,8 @@ public without sharing class AsanaOutboundQueueable implements Queueable, Databa
                 body.put('custom_fields', customFields);
             }
             String taskPath = '/tasks/' + story.Asana_Task_Gid__c;
-            if (!body.isEmpty()) {
-                client.send('PUT', taskPath, body);
-            }
+            // Move first: the project's own fields ("Copado Story", a status field) can only be set
+            // on a task that is in the project. Both calls are harmless when repeated by a retry.
             if (changes.contains(AsanaOutbox.ROUTE)) {
                 if (project == null || cfg.intakeProjectGid == null || project.projectGid == cfg.intakeProjectGid) {
                     outcome.notes.add('No mapped Asana project to move the task to; it stays where it is.');
@@ -253,6 +263,9 @@ public without sharing class AsanaOutboundQueueable implements Queueable, Databa
                     );
                     outcome.sent.add('move to ' + project.label());
                 }
+            }
+            if (!body.isEmpty()) {
+                client.send('PUT', taskPath, body);
             }
             if (sectionGid != null) {
                 client.send(
@@ -449,6 +462,8 @@ public without sharing class AsanaOutboundQueueable implements Queueable, Databa
         public List<String> sent = new List<String>();
         public List<String> notes = new List<String>();
         public List<String> retryReasons = new List<String>();
+        /** AsanaSyncConfig.statusKey of the status this send gave the task, or null if it sent none. */
+        public String statusKey;
 
         public String summary() {
             String text = sent.isEmpty()

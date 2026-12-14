@@ -31,6 +31,11 @@ private class AsanaTaskSyncTest {
         Assert.areEqual(AsanaTestFactory.MODIFIED_AT, story.Asana_Modified_At__c);
         Assert.areEqual('https://app.asana.com/0/' + PROJECT + '/' + TASK, story.Asana_URL__c);
         Assert.areEqual('Linked', story.Asana_Intake__c);
+        Assert.areEqual(
+            AsanaSyncConfig.statusKey(DOING, false),
+            story.Asana_Status_Key__c,
+            'remembers Asana\'s status'
+        );
         Assert.isNotNull(story.Asana_Last_Synced__c);
         Assert.areEqual(
             new Set<String>{ AsanaOutbox.ATTACH },
@@ -65,6 +70,7 @@ private class AsanaTaskSyncTest {
         AsanaTestFactory.config();
         List<String> statuses = AsanaTestFactory.statusValues(4);
         copado__User_Story__c story = AsanaTestFactory.insertStory(projectId(), TASK, statuses[0]);
+        rememberAsanaStatus(story, TODO);
         Map<String, Object> node = AsanaTestFactory.taskNode(TASK, DOING, false);
         node.put('name', 'Checkout flow v2');
 
@@ -119,13 +125,92 @@ private class AsanaTaskSyncTest {
 
         Assert.areEqual(statuses[3], story(TASK).copado__Status__c, 'it already sends the task to Doing');
         Assert.isFalse(result.outbound.containsKey(story.Id));
+        Assert.areEqual(AsanaSyncConfig.statusKey(DOING, false), story(TASK).Asana_Status_Key__c);
+    }
+
+    @IsTest
+    static void keepsAnyCopadoStatusWhileAsanaHasNotChangedItsStatus() {
+        AsanaTestFactory.config();
+        String unmapped = AsanaTestFactory.statusValues(5)[4];
+        copado__User_Story__c story = AsanaTestFactory.insertStory(projectId(), TASK, unmapped);
+        rememberAsanaStatus(story, DOING);
+        // The sync's own "Copado Story" write changed the task's modified_at, and nothing else.
+        AsanaTaskSync.Result result = apply(new List<Object>{ AsanaTestFactory.taskNode(TASK, DOING, false) }, PROJECT);
+
+        copado__User_Story__c updated = story(TASK);
+        Assert.areEqual(unmapped, updated.copado__Status__c, 'a status with no mapping is not reverted');
+        Assert.areEqual(AsanaTestFactory.MODIFIED_AT, updated.Asana_Modified_At__c);
+        Assert.isFalse(result.outbound.containsKey(story.Id), 'the status did not change: nothing to send back');
+        String message = onlyLogMessage();
+        Assert.isFalse(message.contains('status'), message);
+    }
+
+    @IsTest
+    static void aStatusChangedInAsanaStillWins() {
+        AsanaTestFactory.config();
+        List<String> statuses = AsanaTestFactory.statusValues(5);
+        copado__User_Story__c story = AsanaTestFactory.insertStory(projectId(), TASK, statuses[4]);
+        rememberAsanaStatus(story, TODO);
+
+        AsanaTaskSync.Result result = apply(new List<Object>{ AsanaTestFactory.taskNode(TASK, DOING, false) }, PROJECT);
+
+        copado__User_Story__c updated = story(TASK);
+        Assert.areEqual(statuses[1], updated.copado__Status__c, 'the task moved to Doing in Asana');
+        Assert.areEqual(AsanaSyncConfig.statusKey(DOING, false), updated.Asana_Status_Key__c);
+        Assert.areEqual(new Set<String>{ AsanaOutbox.LINK }, result.outbound.get(story.Id));
+    }
+
+    @IsTest
+    static void aStoryThatHasNotRecordedAsanasStatusKeepsItsOwn() {
+        AsanaTestFactory.config();
+        List<String> statuses = AsanaTestFactory.statusValues(4);
+        copado__User_Story__c story = AsanaTestFactory.insertStory(projectId(), TASK, statuses[0]); // e.g. adopted
+
+        apply(new List<Object>{ AsanaTestFactory.taskNode(TASK, DOING, false) }, PROJECT);
+
+        copado__User_Story__c updated = story(TASK);
+        Assert.areEqual(statuses[0], updated.copado__Status__c, 'Copado\'s values won when the task was linked');
+        Assert.areEqual(AsanaSyncConfig.statusKey(DOING, false), updated.Asana_Status_Key__c, 'and now it knows');
+    }
+
+    @IsTest
+    static void completingATaskInAsanaIsAStatusChange() {
+        AsanaTestFactory.config();
+        List<String> statuses = AsanaTestFactory.statusValues(5);
+        copado__User_Story__c story = AsanaTestFactory.insertStory(projectId(), TASK, statuses[4]);
+        rememberAsanaStatus(story, DOING);
+
+        apply(new List<Object>{ AsanaTestFactory.taskNode(TASK, DOING, true) }, PROJECT);
+
+        copado__User_Story__c updated = story(TASK);
+        Assert.areEqual(statuses[2], updated.copado__Status__c);
+        Assert.areEqual(AsanaSyncConfig.statusKey(DOING, true), updated.Asana_Status_Key__c);
+    }
+
+    @IsTest
+    static void anUnmappedAsanaStatusIsReportedOnce() {
+        AsanaTestFactory.config();
+        List<String> statuses = AsanaTestFactory.statusValues(4);
+        rememberAsanaStatus(AsanaTestFactory.insertStory(projectId(), TASK, statuses[0]), TODO);
+        Map<String, Object> node = AsanaTestFactory.taskNode(TASK, '2000000000000099', false);
+        Map<String, Object> membership = (Map<String, Object>) ((List<Object>) node.get('memberships'))[0];
+        ((Map<String, Object>) membership.get('section')).put('name', 'Icebox');
+
+        apply(new List<Object>{ node }, PROJECT);
+        Assert.isTrue(onlyLogMessage().contains('"Icebox" has no status mapping'), onlyLogMessage());
+        delete [SELECT Id FROM Asana_Sync_Log__c];
+        node.put('modified_at', '2026-10-03T12:00:00.000Z');
+        apply(new List<Object>{ node }, PROJECT);
+
+        Assert.areEqual(statuses[0], story(TASK).copado__Status__c);
+        Assert.areEqual(0, [SELECT COUNT() FROM Asana_Sync_Log__c], 'the task is still where it was');
     }
 
     @IsTest
     static void aCompletedTaskTakesTheCompletingStatus() {
         AsanaTestFactory.config();
         List<String> statuses = AsanaTestFactory.statusValues(4);
-        AsanaTestFactory.insertStory(projectId(), TASK, statuses[1]);
+        rememberAsanaStatus(AsanaTestFactory.insertStory(projectId(), TASK, statuses[1]), DOING);
 
         apply(new List<Object>{ AsanaTestFactory.taskNode(TASK, DOING, true) }, PROJECT);
 
@@ -137,6 +222,7 @@ private class AsanaTaskSyncTest {
         AsanaTestFactory.config();
         List<String> statuses = AsanaTestFactory.statusValues(4);
         copado__User_Story__c story = AsanaTestFactory.insertStory(projectId(), TASK, statuses[0]);
+        rememberAsanaStatus(story, TODO);
         insertOutboxRow(story.Id, AsanaOutbox.PENDING);
         Map<String, Object> node = AsanaTestFactory.taskNode(TASK, DOING, false);
         node.put('name', 'Checkout flow v2');
@@ -154,6 +240,7 @@ private class AsanaTaskSyncTest {
         AsanaTestFactory.config();
         List<String> statuses = AsanaTestFactory.statusValues(4);
         copado__User_Story__c story = AsanaTestFactory.insertStory(projectId(), TASK, statuses[0]);
+        rememberAsanaStatus(story, TODO);
         insertOutboxRow(story.Id, AsanaOutbox.FAILED);
 
         apply(new List<Object>{ AsanaTestFactory.taskNode(TASK, DOING, false) }, PROJECT);
@@ -335,6 +422,8 @@ private class AsanaTaskSyncTest {
         story.copado__User_Story_Title__c = 'Renamed in Copado';
         story.copado__Developer__c = matchedUserId();
         story.Asana_Modified_At__c = AsanaTestFactory.MODIFIED_AT;
+        // Asana's status has not changed either, but Copado's sends the task elsewhere.
+        story.Asana_Status_Key__c = AsanaSyncConfig.statusKey(TODO, false);
         AsanaSyncContext.inboundInProgress = true;
         update story;
         AsanaSyncContext.inboundInProgress = false;
@@ -386,10 +475,19 @@ private class AsanaTaskSyncTest {
                 Asana_URL__c,
                 Asana_Modified_At__c,
                 Asana_Intake__c,
+                Asana_Status_Key__c,
                 Asana_Last_Synced__c
             FROM copado__User_Story__c
             WHERE Asana_Task_Gid__c = :taskGid
         ];
+    }
+
+    /** The story last agreed with Asana when the task was in this section (not completed). */
+    private static void rememberAsanaStatus(copado__User_Story__c story, String sectionGid) {
+        story.Asana_Status_Key__c = AsanaSyncConfig.statusKey(sectionGid, false);
+        AsanaSyncContext.inboundInProgress = true;
+        update story;
+        AsanaSyncContext.inboundInProgress = false;
     }
 
     private static Id projectId() {
