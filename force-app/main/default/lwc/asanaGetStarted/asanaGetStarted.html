@@ -1,0 +1,389 @@
+<template>
+    <lightning-card title="Get started" icon-name="utility:rocket">
+        <div slot="actions">
+            <template lwc:if={status}>
+                <lightning-badge class="progress-badge slds-m-right_x-small" label={progressLabel}></lightning-badge>
+                <lightning-button
+                    class="expand-button"
+                    label={toggleLabel}
+                    onclick={handleToggleExpanded}
+                ></lightning-button>
+            </template>
+        </div>
+
+        <div class="slds-p-horizontal_medium">
+            <template lwc:if={loading}>
+                <div class="slds-is-relative loading-area">
+                    <lightning-spinner alternative-text="Loading setup"></lightning-spinner>
+                </div>
+            </template>
+            <template lwc:elseif={loadError}>
+                <div class="slds-notify slds-notify_alert slds-alert_error load-error" role="alert">
+                    Could not load the setup status: {loadError}
+                </div>
+            </template>
+            <template lwc:else>
+                <template lwc:if={readOnly}>
+                    <div class="slds-notify slds-notify_alert slds-alert_warning read-only" role="alert">
+                        Read-only: changing the sync's setup needs the "Customize Application" permission.
+                    </div>
+                </template>
+
+                <!-- health, always visible: the lines an admin checks on a normal day -->
+                <dl class="slds-dl_horizontal health slds-m-vertical_small">
+                    <dt class="slds-dl_horizontal__label slds-text-color_weak">Sync</dt>
+                    <dd class="slds-dl_horizontal__detail sync-state">
+                        <template lwc:if={syncEnabled}>on</template>
+                        <template lwc:else>off</template>
+                    </dd>
+                    <dt class="slds-dl_horizontal__label slds-text-color_weak">Asana</dt>
+                    <dd class="slds-dl_horizontal__detail connected-as">{connectedLabel} · {workspaceLabel}</dd>
+                    <dt class="slds-dl_horizontal__label slds-text-color_weak">Last poll</dt>
+                    <dd class="slds-dl_horizontal__detail last-poll">{lastPollLabel} (polling {pollingLabel})</dd>
+                    <dt class="slds-dl_horizontal__label slds-text-color_weak">Outbox</dt>
+                    <dd class="slds-dl_horizontal__detail outbox">
+                        {outboxLabel}
+                        <template lwc:if={outboxHasFailures}>
+                            <lightning-icon
+                                icon-name="utility:warning"
+                                variant="warning"
+                                size="xx-small"
+                                alternative-text="Failed changes"
+                                class="slds-m-left_xx-small"
+                            ></lightning-icon>
+                        </template>
+                    </dd>
+                </dl>
+
+                <template lwc:if={expanded}>
+                    <div class="slds-is-relative">
+                        <template lwc:if={busy}>
+                            <lightning-spinner
+                                size="small"
+                                alternative-text="Working"
+                                class="busy-spinner"
+                            ></lightning-spinner>
+                        </template>
+
+                        <ul class="slds-has-dividers_bottom-space checklist">
+                            <template for:each={steps} for:item="step">
+                                <li key={step.key} class={step.itemClass} data-key={step.key}>
+                                    <div class="slds-grid slds-grid_vertical-align-start">
+                                        <lightning-icon
+                                            icon-name={step.iconName}
+                                            variant={step.iconVariant}
+                                            size="x-small"
+                                            alternative-text={step.label}
+                                            class="slds-m-right_small slds-m-top_xx-small step-icon"
+                                        ></lightning-icon>
+                                        <div class="slds-col">
+                                            <p class={step.labelClass}>
+                                                <span class="step-number">{step.number}.</span>
+                                                <span class="step-label">{step.label}</span>
+                                                <template lwc:if={step.optionalLabel}>
+                                                    <lightning-badge
+                                                        class="slds-m-left_x-small optional-badge"
+                                                        label={step.optionalLabel}
+                                                    ></lightning-badge>
+                                                </template>
+                                            </p>
+                                            <template lwc:if={step.showDetail}>
+                                                <p class="slds-text-body_small slds-text-color_weak step-detail">
+                                                    {step.detail}
+                                                </p>
+                                            </template>
+
+                                            <template lwc:if={step.isAdmin}>
+                                                <div class="slds-m-top_x-small">
+                                                    <lightning-button
+                                                        class="grant-admin-button"
+                                                        label="Give me Asana Sync Admin"
+                                                        variant="brand"
+                                                        disabled={disabled}
+                                                        onclick={handleGrantAdmin}
+                                                    ></lightning-button>
+                                                </div>
+                                            </template>
+
+                                            <template lwc:if={step.isConnect}>
+                                                <div
+                                                    class="slds-grid slds-grid_vertical-align-end slds-m-top_x-small narrow"
+                                                >
+                                                    <lightning-input
+                                                        class="slds-col token-input"
+                                                        type="password"
+                                                        label="Asana personal access token"
+                                                        value={token}
+                                                        disabled={disabled}
+                                                        autocomplete="off"
+                                                        onchange={handleTokenChange}
+                                                    ></lightning-input>
+                                                    <lightning-button
+                                                        class="save-token-button slds-m-left_x-small"
+                                                        label="Save and connect"
+                                                        variant="brand"
+                                                        disabled={tokenSaveDisabled}
+                                                        onclick={handleSaveToken}
+                                                    ></lightning-button>
+                                                </div>
+                                                <template lwc:if={step.done}>
+                                                    <lightning-button
+                                                        class="test-button slds-m-top_x-small"
+                                                        label="Test connection"
+                                                        disabled={disabled}
+                                                        onclick={handleTestConnection}
+                                                    ></lightning-button>
+                                                </template>
+                                            </template>
+
+                                            <template lwc:if={step.isWorkspace}>
+                                                <div class="slds-m-top_x-small narrow workspace-picker">
+                                                    <template lwc:if={workspaces}>
+                                                        <lightning-combobox
+                                                            label="Asana workspace"
+                                                            options={workspaceOptions}
+                                                            value={workspaceValue}
+                                                            disabled={disabled}
+                                                            onchange={handleWorkspaceChange}
+                                                        ></lightning-combobox>
+                                                    </template>
+                                                    <template lwc:else>
+                                                        <lightning-button
+                                                            class="load-workspaces-button"
+                                                            label="Choose workspace"
+                                                            disabled={disabled}
+                                                            onclick={handleLoadWorkspaces}
+                                                        ></lightning-button>
+                                                    </template>
+                                                </div>
+                                            </template>
+
+                                            <template lwc:if={step.isPolling}>
+                                                <div class="slds-m-top_x-small narrow polling-picker">
+                                                    <lightning-combobox
+                                                        label="Poll Asana"
+                                                        variant="label-hidden"
+                                                        options={pollingOptions}
+                                                        value={pollingValue}
+                                                        disabled={disabled}
+                                                        onchange={handlePollingChange}
+                                                    ></lightning-combobox>
+                                                </div>
+                                            </template>
+
+                                            <template lwc:if={step.isNightly}>
+                                                <div
+                                                    class="slds-grid slds-grid_vertical-align-end slds-m-top_x-small nightly-picker"
+                                                >
+                                                    <lightning-input
+                                                        type="time"
+                                                        label="Run at"
+                                                        value={nightlyTime}
+                                                        disabled={disabled}
+                                                        onchange={handleNightlyTimeChange}
+                                                        class="nightly-time"
+                                                    ></lightning-input>
+                                                    <lightning-button
+                                                        class="nightly-save slds-m-left_x-small"
+                                                        label="Schedule"
+                                                        disabled={disabled}
+                                                        onclick={handleScheduleNightly}
+                                                    ></lightning-button>
+                                                    <lightning-button
+                                                        class="nightly-off slds-m-left_x-small"
+                                                        label="Turn off"
+                                                        disabled={disabled}
+                                                        onclick={handleUnscheduleNightly}
+                                                    ></lightning-button>
+                                                </div>
+                                            </template>
+
+                                            <template lwc:if={step.isSyncOn}>
+                                                <div class="slds-m-top_x-small">
+                                                    <lightning-input
+                                                        type="toggle"
+                                                        label="Sync enabled"
+                                                        message-toggle-active="On"
+                                                        message-toggle-inactive="Off"
+                                                        checked={syncEnabled}
+                                                        disabled={disabled}
+                                                        onchange={handleSyncToggle}
+                                                        class="sync-toggle"
+                                                    ></lightning-input>
+                                                </div>
+                                            </template>
+
+                                            <template lwc:if={step.isAccess}>
+                                                <div class="slds-m-top_x-small access-picker">
+                                                    <div class="slds-grid slds-grid_vertical-align-end narrow">
+                                                        <lightning-input
+                                                            class="slds-col user-search"
+                                                            type="search"
+                                                            label="Find users by name or email"
+                                                            value={userTerm}
+                                                            disabled={disabled}
+                                                            onchange={handleUserTermChange}
+                                                            onkeyup={handleUserTermKeyUp}
+                                                        ></lightning-input>
+                                                        <lightning-button
+                                                            class="user-search-button slds-m-left_x-small"
+                                                            label="Search"
+                                                            disabled={disabled}
+                                                            onclick={handleSearchUsers}
+                                                        ></lightning-button>
+                                                    </div>
+                                                    <template lwc:if={hasUserResults}>
+                                                        <template lwc:if={noUsersFound}>
+                                                            <p class="slds-text-body_small slds-m-top_x-small no-users">
+                                                                No active users match.
+                                                            </p>
+                                                        </template>
+                                                        <ul class="slds-m-top_x-small user-results">
+                                                            <template for:each={userRows} for:item="u">
+                                                                <li
+                                                                    key={u.id}
+                                                                    class="slds-p-vertical_xx-small user-row"
+                                                                >
+                                                                    <lightning-input
+                                                                        type="checkbox"
+                                                                        data-id={u.id}
+                                                                        label={u.name}
+                                                                        checked={u.selected}
+                                                                        disabled={u.disabled}
+                                                                        onchange={handleUserSelect}
+                                                                    ></lightning-input>
+                                                                    <span
+                                                                        class="slds-text-body_small slds-text-color_weak"
+                                                                    >
+                                                                        {u.email}
+                                                                        <template lwc:if={u.hasAccess}>
+                                                                            · {u.accessLabel}
+                                                                        </template>
+                                                                    </span>
+                                                                </li>
+                                                            </template>
+                                                        </ul>
+                                                        <lightning-button
+                                                            class="grant-users-button slds-m-top_x-small"
+                                                            label={grantLabel}
+                                                            disabled={grantDisabled}
+                                                            onclick={handleGrantUsers}
+                                                        ></lightning-button>
+                                                    </template>
+                                                </div>
+                                            </template>
+
+                                            <template lwc:if={step.isIntake}>
+                                                <div class="slds-m-top_x-small narrow intake-picker">
+                                                    <template lwc:if={intakeProjects}>
+                                                        <lightning-combobox
+                                                            label="Intake project"
+                                                            options={intakeOptions}
+                                                            value={intakeValue}
+                                                            disabled={disabled}
+                                                            onchange={handleIntakeChange}
+                                                        ></lightning-combobox>
+                                                    </template>
+                                                    <template lwc:else>
+                                                        <p class="slds-text-body_small intake-current">
+                                                            Intake project: {intakeLabel}
+                                                        </p>
+                                                        <lightning-button
+                                                            class="load-intake-button slds-m-top_xx-small"
+                                                            label="Choose intake project"
+                                                            disabled={disabled}
+                                                            onclick={handleLoadIntakeProjects}
+                                                        ></lightning-button>
+                                                    </template>
+                                                </div>
+                                            </template>
+                                        </div>
+                                    </div>
+                                </li>
+                            </template>
+                        </ul>
+
+                        <div class="slds-m-top_small">
+                            <lightning-button
+                                class="run-poll-button"
+                                label="Run a sync now"
+                                disabled={runDisabled}
+                                onclick={handleRunPoll}
+                            ></lightning-button>
+                            <lightning-button
+                                class="run-nightly-button slds-m-left_x-small"
+                                label="Run the nightly check now"
+                                disabled={runDisabled}
+                                onclick={handleRunNightly}
+                            ></lightning-button>
+                            <lightning-button
+                                class="refresh-button slds-m-left_x-small"
+                                label="Refresh"
+                                onclick={handleRefresh}
+                            ></lightning-button>
+                        </div>
+
+                        <template lwc:if={problemCount}>
+                            <div class="slds-m-top_small">
+                                <lightning-button
+                                    class="problems-toggle"
+                                    variant="base"
+                                    label={problemsLabel}
+                                    onclick={handleToggleProblems}
+                                ></lightning-button>
+                                <template lwc:if={showProblems}>
+                                    <ul class="slds-list_dotted slds-m-top_x-small problems">
+                                        <template for:each={status.problems} for:item="problem">
+                                            <li key={problem} class="slds-text-body_small problem">{problem}</li>
+                                        </template>
+                                    </ul>
+                                </template>
+                            </div>
+                        </template>
+                    </div>
+                </template>
+
+                <template lwc:if={hasLogs}>
+                    <div class="slds-m-vertical_small">
+                        <lightning-button
+                            class="logs-toggle"
+                            variant="base"
+                            label={logsLabel}
+                            onclick={handleToggleLogs}
+                        ></lightning-button>
+                        <template lwc:if={showLogs}>
+                            <table
+                                class="slds-table slds-table_cell-buffer slds-table_bordered slds-m-top_x-small logs"
+                            >
+                                <thead>
+                                    <tr class="slds-line-height_reset">
+                                        <th scope="col">When</th>
+                                        <th scope="col">What</th>
+                                        <th scope="col">Result</th>
+                                        <th scope="col">Story</th>
+                                        <th scope="col">Message</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <template for:each={logs} for:item="log">
+                                        <tr key={log.id} class="log-row">
+                                            <td>{log.happenedAt}</td>
+                                            <td>{log.direction}</td>
+                                            <td class={log.statusClass}>{log.status}</td>
+                                            <td>
+                                                <template lwc:if={log.storyUrl}>
+                                                    <a href={log.storyUrl}>{log.storyName}</a>
+                                                </template>
+                                            </td>
+                                            <td class="slds-cell-wrap log-message">{log.message}</td>
+                                        </tr>
+                                    </template>
+                                </tbody>
+                            </table>
+                        </template>
+                    </div>
+                </template>
+            </template>
+        </div>
+    </lightning-card>
+</template>

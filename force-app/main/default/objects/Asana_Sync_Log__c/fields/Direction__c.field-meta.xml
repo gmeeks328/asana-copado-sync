@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Direction__c</fullName>
+    <description>Inbound = Asana to Copado, Outbound = Copado to Asana, Poll = the scheduled poll, Nightly = the nightly check, Config = changes saved from the Asana Sync Setup tab.</description>
+    <label>Direction</label>
+    <required>false</required>
+    <type>Picklist</type>
+    <valueSet>
+        <restricted>true</restricted>
+        <valueSetDefinition>
+            <sorted>false</sorted>
+            <value>
+                <fullName>Inbound</fullName>
+                <default>false</default>
+                <label>Inbound</label>
+            </value>
+            <value>
+                <fullName>Outbound</fullName>
+                <default>false</default>
+                <label>Outbound</label>
+            </value>
+            <value>
+                <fullName>Poll</fullName>
+                <default>false</default>
+                <label>Poll</label>
+            </value>
+            <value>
+                <fullName>Nightly</fullName>
+                <default>false</default>
+                <label>Nightly</label>
+            </value>
+            <value>
+                <fullName>Config</fullName>
+                <default>false</default>
+                <label>Config</label>
+            </value>
+        </valueSetDefinition>
+    </valueSet>
+</CustomField>

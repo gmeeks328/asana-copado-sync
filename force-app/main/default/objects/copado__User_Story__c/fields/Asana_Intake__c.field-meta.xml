@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Asana_Intake__c</fullName>
+    <description>Send to Asana: the Asana intake rule creates a task for this story, and the sync links it. Linked: the story has an Asana task.</description>
+    <inlineHelpText>Choose Send to Asana to have an Asana task created for this story. The sync sets Linked once the task exists.</inlineHelpText>
+    <label>Asana Intake</label>
+    <required>false</required>
+    <type>Picklist</type>
+    <valueSet>
+        <restricted>true</restricted>
+        <valueSetDefinition>
+            <sorted>false</sorted>
+            <value>
+                <fullName>Send to Asana</fullName>
+                <default>false</default>
+                <label>Send to Asana</label>
+            </value>
+            <value>
+                <fullName>Linked</fullName>
+                <default>false</default>
+                <label>Linked</label>
+            </value>
+        </valueSetDefinition>
+    </valueSet>
+</CustomField>

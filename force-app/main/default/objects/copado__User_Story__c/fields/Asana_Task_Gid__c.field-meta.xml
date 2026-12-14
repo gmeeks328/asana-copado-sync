@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Asana_Task_Gid__c</fullName>
+    <caseSensitive>false</caseSensitive>
+    <description>Gid of the linked Asana task. External ID the sync upserts on; unique, so a task is linked to at most one story.</description>
+    <externalId>true</externalId>
+    <label>Asana Task Gid</label>
+    <length>32</length>
+    <required>false</required>
+    <type>Text</type>
+    <unique>true</unique>
+</CustomField>

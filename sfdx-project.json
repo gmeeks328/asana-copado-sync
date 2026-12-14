@@ -1,0 +1,23 @@
+{
+  "packageDirectories": [
+    {
+      "path": "force-app",
+      "default": true,
+      "package": "Asana Copado Sync",
+      "versionName": "Pre-release",
+      "versionNumber": "0.1.0.NEXT",
+      "dependencies": [
+        {
+          "package": "Copado"
+        }
+      ]
+    }
+  ],
+  "name": "asana-copado-sync",
+  "namespace": "",
+  "sfdcLoginUrl": "https://login.salesforce.com",
+  "sourceApiVersion": "64.0",
+  "packageAliases": {
+    "Copado": "04tWU000000W8SHYA0"
+  }
+}

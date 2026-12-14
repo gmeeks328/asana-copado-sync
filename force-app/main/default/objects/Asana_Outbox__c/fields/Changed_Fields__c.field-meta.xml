@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Changed_Fields__c</fullName>
+    <description>Comma-separated API names of the changed Copado fields, plus #link (write the Copado link on the task) and #route (move the task from the intake project to its mapped project). Current values are read when the row is sent.</description>
+    <label>Changed Fields</label>
+    <length>32768</length>
+    <type>LongTextArea</type>
+    <visibleLines>3</visibleLines>
+</CustomField>

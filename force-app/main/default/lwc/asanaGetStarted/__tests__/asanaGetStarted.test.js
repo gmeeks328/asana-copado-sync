@@ -1,0 +1,403 @@
+import { createElement } from 'lwc';
+import AsanaGetStarted, { parseTime, reduceError } from 'c/asanaGetStarted';
+import getStatus from '@salesforce/apex/AsanaSetupController.getStatus';
+import grantAdminAccessToMe from '@salesforce/apex/AsanaSetupController.grantAdminAccessToMe';
+import saveToken from '@salesforce/apex/AsanaSetupController.saveToken';
+import connect from '@salesforce/apex/AsanaSetupController.connect';
+import getWorkspaces from '@salesforce/apex/AsanaSetupController.getWorkspaces';
+import setWorkspace from '@salesforce/apex/AsanaSetupController.setWorkspace';
+import setIntakeProject from '@salesforce/apex/AsanaSetupController.setIntakeProject';
+import searchUsers from '@salesforce/apex/AsanaSetupController.searchUsers';
+import grantUserAccess from '@salesforce/apex/AsanaSetupController.grantUserAccess';
+import setSyncEnabled from '@salesforce/apex/AsanaSetupController.setSyncEnabled';
+import setPolling from '@salesforce/apex/AsanaSetupController.setPolling';
+import setNightlyCheck from '@salesforce/apex/AsanaSetupController.setNightlyCheck';
+import runPollNow from '@salesforce/apex/AsanaSetupController.runPollNow';
+import runNightlyCheckNow from '@salesforce/apex/AsanaSetupController.runNightlyCheckNow';
+import getAsanaProjects from '@salesforce/apex/AsanaMappingController.getAsanaProjects';
+
+jest.mock('@salesforce/apex/AsanaSetupController.getStatus', () => ({ default: jest.fn() }), { virtual: true });
+jest.mock('@salesforce/apex/AsanaSetupController.grantAdminAccessToMe', () => ({ default: jest.fn() }), {
+    virtual: true,
+});
+jest.mock('@salesforce/apex/AsanaSetupController.saveToken', () => ({ default: jest.fn() }), { virtual: true });
+jest.mock('@salesforce/apex/AsanaSetupController.connect', () => ({ default: jest.fn() }), { virtual: true });
+jest.mock('@salesforce/apex/AsanaSetupController.getWorkspaces', () => ({ default: jest.fn() }), { virtual: true });
+jest.mock('@salesforce/apex/AsanaSetupController.setWorkspace', () => ({ default: jest.fn() }), { virtual: true });
+jest.mock('@salesforce/apex/AsanaSetupController.setIntakeProject', () => ({ default: jest.fn() }), {
+    virtual: true,
+});
+jest.mock('@salesforce/apex/AsanaSetupController.searchUsers', () => ({ default: jest.fn() }), { virtual: true });
+jest.mock('@salesforce/apex/AsanaSetupController.grantUserAccess', () => ({ default: jest.fn() }), {
+    virtual: true,
+});
+jest.mock('@salesforce/apex/AsanaSetupController.setSyncEnabled', () => ({ default: jest.fn() }), { virtual: true });
+jest.mock('@salesforce/apex/AsanaSetupController.setPolling', () => ({ default: jest.fn() }), { virtual: true });
+jest.mock('@salesforce/apex/AsanaSetupController.setNightlyCheck', () => ({ default: jest.fn() }), {
+    virtual: true,
+});
+jest.mock('@salesforce/apex/AsanaSetupController.runPollNow', () => ({ default: jest.fn() }), { virtual: true });
+jest.mock('@salesforce/apex/AsanaSetupController.runNightlyCheckNow', () => ({ default: jest.fn() }), {
+    virtual: true,
+});
+jest.mock('@salesforce/apex/AsanaMappingController.getAsanaProjects', () => ({ default: jest.fn() }), {
+    virtual: true,
+});
+
+const STEP_KEYS = [
+    'admin',
+    'connect',
+    'workspace',
+    'projects',
+    'fields',
+    'polling',
+    'nightly',
+    'syncOn',
+    'access',
+    'intake',
+];
+const OPTIONAL = ['access', 'intake'];
+
+/** A status with every step not done, like a fresh install. */
+function status(overrides = {}, doneKeys = []) {
+    return {
+        canEdit: true,
+        hasAdminAccess: doneKeys.includes('admin'),
+        connectedAs: null,
+        workspaceGid: null,
+        workspaceName: null,
+        intakeProjectGid: null,
+        intakeProjectName: null,
+        syncEnabled: false,
+        lastPoll: null,
+        pollingIntervalMinutes: null,
+        pollingIntervals: [5, 10, 15, 20, 30, 60],
+        nightlyCheckTime: null,
+        projectCount: 0,
+        fieldMappingCount: 0,
+        usersWithAccess: 0,
+        outboxPending: 0,
+        outboxFailed: 0,
+        problems: ['Sync is off.'],
+        recentLogs: [],
+        steps: STEP_KEYS.map((key) => ({
+            key,
+            label: 'Step ' + key,
+            done: doneKeys.includes(key),
+            detail: 'Do ' + key,
+            optional: OPTIONAL.includes(key),
+        })),
+        ...overrides,
+    };
+}
+
+async function settle() {
+    for (let i = 0; i < 12; i++) {
+        // eslint-disable-next-line no-await-in-loop
+        await Promise.resolve();
+    }
+}
+
+async function render() {
+    const element = createElement('c-asana-get-started', { is: AsanaGetStarted });
+    document.body.appendChild(element);
+    await settle();
+    return element;
+}
+
+const $ = (el, selector) => el.shadowRoot.querySelector(selector);
+const $$ = (el, selector) => Array.from(el.shadowRoot.querySelectorAll(selector));
+
+async function click(el, selector) {
+    $(el, selector).dispatchEvent(new CustomEvent('click'));
+    await settle();
+}
+
+async function change(el, selector, detail, target = {}) {
+    const node = $(el, selector);
+    Object.assign(node, target);
+    node.dispatchEvent(new CustomEvent('change', { detail }));
+    await settle();
+}
+
+describe('c-asana-get-started', () => {
+    let toasts;
+
+    beforeEach(() => {
+        toasts = [];
+        getStatus.mockResolvedValue(status());
+    });
+
+    afterEach(() => {
+        while (document.body.firstChild) {
+            document.body.removeChild(document.body.firstChild);
+        }
+        jest.clearAllMocks();
+    });
+
+    function listen(el) {
+        el.addEventListener('lightning__showtoast', (event) => toasts.push(event.detail));
+    }
+
+    it('lists every step in order, with the required ones counted', async () => {
+        const el = await render();
+
+        expect($$(el, '.checklist .step').map((s) => s.dataset.key)).toEqual(STEP_KEYS);
+        expect($(el, '.progress-badge').label).toBe('0 of 8 steps done');
+        expect($$(el, '.optional-badge').length).toBe(2);
+    });
+
+    it('is complete without the optional steps and starts collapsed', async () => {
+        getStatus.mockResolvedValue(
+            status({ syncEnabled: true, connectedAs: 'Sync Bot', problems: [] }, STEP_KEYS.slice(0, 8)),
+        );
+
+        const el = await render();
+
+        expect($(el, '.progress-badge').label).toBe('Setup complete · 2 optional');
+        expect($(el, '.checklist')).toBeNull();
+        expect($(el, '.sync-state').textContent).toBe('on');
+        expect($(el, '.connected-as').textContent).toContain('Connected as Sync Bot');
+    });
+
+    it('shows why it could not load', async () => {
+        getStatus.mockRejectedValue({ body: { message: 'No access' } });
+
+        const el = await render();
+
+        expect($(el, '.load-error').textContent).toContain('No access');
+    });
+
+    it('is read-only without Customize Application', async () => {
+        getStatus.mockResolvedValue(status({ canEdit: false }));
+
+        const el = await render();
+
+        expect($(el, '.read-only')).not.toBeNull();
+        expect($(el, '.grant-admin-button').disabled).toBe(true);
+    });
+
+    it('gives the admin Asana Sync Admin', async () => {
+        grantAdminAccessToMe.mockResolvedValue(status({}, ['admin']));
+        const el = await render();
+        listen(el);
+
+        await click(el, '.grant-admin-button');
+
+        expect(grantAdminAccessToMe).toHaveBeenCalled();
+        expect($(el, '.grant-admin-button')).toBeNull();
+        expect(toasts[0].variant).toBe('success');
+    });
+
+    it('saves the token, connects and clears the field', async () => {
+        saveToken.mockResolvedValue();
+        connect.mockResolvedValue({ name: 'Sync Bot', workspaces: [{ value: '1', label: 'Acme' }] });
+        const el = await render();
+        listen(el);
+        expect($(el, '.save-token-button').disabled).toBe(true);
+
+        const input = $(el, '.token-input');
+        input.value = '  2/123/abc  ';
+        input.dispatchEvent(new CustomEvent('change'));
+        await settle();
+        expect($(el, '.save-token-button').disabled).toBe(false);
+        await click(el, '.save-token-button');
+
+        expect(saveToken).toHaveBeenCalledWith({ token: '2/123/abc' });
+        expect(connect).toHaveBeenCalled();
+        expect(toasts[0].message).toBe('Connected to Asana as Sync Bot.');
+        expect($(el, '.token-input').value).toBe('');
+    });
+
+    it('turns an Apex error into an error toast', async () => {
+        saveToken.mockRejectedValue({ body: { message: 'Bad token' } });
+        const el = await render();
+        listen(el);
+        const input = $(el, '.token-input');
+        input.value = 'x';
+        input.dispatchEvent(new CustomEvent('change'));
+        await settle();
+
+        await click(el, '.save-token-button');
+
+        expect(toasts[0]).toMatchObject({ variant: 'error', message: 'Bad token' });
+    });
+
+    it('lets the admin pick a workspace', async () => {
+        getWorkspaces.mockResolvedValue([
+            { value: '1', label: 'Acme' },
+            { value: '2', label: 'Other' },
+        ]);
+        setWorkspace.mockResolvedValue(status({ workspaceGid: '2', workspaceName: 'Other' }, ['workspace']));
+        const el = await render();
+
+        await click(el, '.load-workspaces-button');
+        const picker = $(el, '.workspace-picker lightning-combobox');
+        expect(picker.options.length).toBe(2);
+        await change(el, '.workspace-picker lightning-combobox', { value: '2' });
+
+        expect(setWorkspace).toHaveBeenCalledWith({ workspaceGid: '2', workspaceName: 'Other' });
+        expect($(el, '.connected-as').textContent).toContain('Other');
+    });
+
+    it('schedules polling and turns it off', async () => {
+        setPolling.mockImplementation(({ intervalMinutes }) =>
+            Promise.resolve(status({ pollingIntervalMinutes: intervalMinutes })),
+        );
+        const el = await render();
+        listen(el);
+
+        await change(el, '.polling-picker lightning-combobox', { value: '15' });
+        expect(setPolling).toHaveBeenLastCalledWith({ intervalMinutes: 15 });
+        expect(toasts.pop().message).toBe('Polling Asana every 15 minutes.');
+        expect($(el, '.last-poll').textContent).toContain('every 15 minutes');
+
+        await change(el, '.polling-picker lightning-combobox', { value: 'off' });
+        expect(setPolling).toHaveBeenLastCalledWith({ intervalMinutes: null });
+    });
+
+    it('schedules the nightly check at the chosen time', async () => {
+        setNightlyCheck.mockImplementation(({ hour, minute }) =>
+            Promise.resolve(
+                status({
+                    nightlyCheckTime:
+                        hour === null ? null : String(hour).padStart(2, '0') + ':' + String(minute).padStart(2, '0'),
+                }),
+            ),
+        );
+        const el = await render();
+        listen(el);
+
+        await change(el, '.nightly-time', { value: '03:05:00.000' });
+        await click(el, '.nightly-save');
+        expect(setNightlyCheck).toHaveBeenCalledWith({ hour: 3, minute: 5 });
+        expect(toasts.pop().message).toBe('Nightly check scheduled for 03:05.');
+
+        await click(el, '.nightly-off');
+        expect(setNightlyCheck).toHaveBeenLastCalledWith({ hour: null, minute: null });
+    });
+
+    it('switches the sync on and runs it', async () => {
+        setSyncEnabled.mockImplementation(({ enabled }) => Promise.resolve(status({ syncEnabled: enabled })));
+        runPollNow.mockResolvedValue('job-1');
+        runNightlyCheckNow.mockResolvedValue('job-2');
+        const el = await render();
+        expect($(el, '.run-poll-button').disabled).toBe(true);
+
+        await change(el, '.sync-toggle', {}, { checked: true });
+        expect(setSyncEnabled).toHaveBeenCalledWith({ enabled: true });
+        expect($(el, '.run-poll-button').disabled).toBe(false);
+
+        await click(el, '.run-poll-button');
+        await click(el, '.run-nightly-button');
+        expect(runPollNow).toHaveBeenCalled();
+        expect(runNightlyCheckNow).toHaveBeenCalled();
+    });
+
+    it('finds users and gives the selected ones Asana User', async () => {
+        searchUsers.mockResolvedValue([
+            { id: '005A', name: 'Ada', email: 'ada@example.com', hasAccess: false },
+            { id: '005B', name: 'Bo', email: 'bo@example.com', hasAccess: true },
+        ]);
+        grantUserAccess.mockResolvedValue(1);
+        const el = await render();
+        listen(el);
+
+        const search = $(el, '.user-search');
+        search.value = 'a';
+        search.dispatchEvent(new CustomEvent('change'));
+        await click(el, '.user-search-button');
+
+        const boxes = $$(el, '.user-row lightning-input');
+        expect(boxes.length).toBe(2);
+        expect(boxes[1].disabled).toBe(true);
+        expect($(el, '.grant-users-button').disabled).toBe(true);
+
+        boxes[0].checked = true;
+        boxes[0].dispatchEvent(new CustomEvent('change'));
+        await settle();
+        expect($(el, '.grant-users-button').label).toBe('Give Asana User to 1 user');
+        await click(el, '.grant-users-button');
+
+        expect(grantUserAccess).toHaveBeenCalledWith({ userIds: ['005A'] });
+        expect(searchUsers).toHaveBeenCalledWith({ term: 'a' });
+        expect(toasts.pop().message).toBe('Asana User given to 1 user.');
+    });
+
+    it('says when no users match', async () => {
+        searchUsers.mockResolvedValue([]);
+        const el = await render();
+
+        await click(el, '.user-search-button');
+
+        expect($(el, '.no-users')).not.toBeNull();
+    });
+
+    it('sets and clears the intake project', async () => {
+        getAsanaProjects.mockResolvedValue([{ value: '11', label: 'Copado Intake' }]);
+        setIntakeProject.mockResolvedValue(status({ intakeProjectGid: '11', intakeProjectName: 'Copado Intake' }));
+        const el = await render();
+
+        await click(el, '.load-intake-button');
+        const picker = $(el, '.intake-picker lightning-combobox');
+        expect(picker.options.map((o) => o.label)).toEqual(['None', 'Copado Intake']);
+        await change(el, '.intake-picker lightning-combobox', { value: '11' });
+        expect(setIntakeProject).toHaveBeenCalledWith({ projectGid: '11', projectName: 'Copado Intake' });
+
+        await change(el, '.intake-picker lightning-combobox', { value: '' });
+        expect(setIntakeProject).toHaveBeenLastCalledWith({ projectGid: null, projectName: null });
+    });
+
+    it('shows problems and recent activity on request', async () => {
+        getStatus.mockResolvedValue(
+            status({
+                problems: ['One', 'Two'],
+                recentLogs: [
+                    {
+                        id: 'a1',
+                        happenedAt: 'now',
+                        direction: 'Poll',
+                        status: 'Error',
+                        message: 'Boom',
+                        storyId: 'a0X1',
+                        storyName: 'US-1',
+                    },
+                ],
+            }),
+        );
+        const el = await render();
+
+        expect($(el, '.problems-toggle').label).toBe('2 things to check');
+        await click(el, '.problems-toggle');
+        expect($$(el, '.problem').length).toBe(2);
+
+        await click(el, '.logs-toggle');
+        const row = $(el, '.log-row');
+        expect(row.textContent).toContain('Boom');
+        expect(row.querySelector('a').getAttribute('href')).toBe('/a0X1');
+    });
+
+    it('can be refreshed by the tab', async () => {
+        const el = await render();
+        getStatus.mockResolvedValue(status({ syncEnabled: true }));
+
+        await el.refresh();
+        await settle();
+
+        expect($(el, '.sync-state').textContent).toBe('on');
+    });
+});
+
+describe('helpers', () => {
+    it('parses times', () => {
+        expect(parseTime('02:25:00.000')).toEqual({ hour: 2, minute: 25 });
+        expect(parseTime('24:00')).toBeNull();
+        expect(parseTime(undefined)).toBeNull();
+    });
+
+    it('reduces errors', () => {
+        expect(reduceError()).toBe('Unknown error');
+        expect(reduceError({ body: [{ message: 'a' }, { message: 'b' }] })).toBe('a, b');
+        expect(reduceError(new Error('plain'))).toBe('plain');
+    });
+});

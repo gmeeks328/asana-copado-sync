@@ -1,0 +1,12 @@
+*.log
+.DS_Store
+.env
+.env.*
+.localdevserver/
+.sf/
+.sfdx/
+.vscode/
+coverage/
+node_modules/
+# Local list of private values the privacy guard must never find (never committed)
+.privacy-denylist

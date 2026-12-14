@@ -1,2 +1,77 @@
 # asana-copado-sync
-Used for development of an Asana-Copado Integration
+
+Two-way sync between **Asana** tasks and **Copado** user stories, installable in any Salesforce org
+that runs Copado. It is configured entirely from one Salesforce tab, **Asana Sync Setup**, so installing it
+takes clicks, not a command line.
+
+- **Asana → Copado:** tasks in the mapped Asana projects become user stories in the matching Copado
+  projects. Title, description, status (a section or a single-select field), assignee and any
+  mapped custom field all sync. Polling runs every few minutes, and a nightly check repairs
+  anything a poll missed.
+- **Copado → Asana:** story edits reach the task within seconds. The task also gets a
+  **Copado Story** field (story number and status) and a link back to the story.
+- **Stories that start in Copado:** "Send to Asana" works with Asana's own Salesforce rule. The
+  sync adopts the task the rule creates, with no duplicates.
+- **On every user story:** an **Asana** panel shows the linked task, the sync state and the
+  history, with **Sync now** and **Send to Asana** buttons.
+
+## Documentation
+
+| Guide | For |
+|---|---|
+| [docs/INSTALL.md](docs/INSTALL.md) | Installing and connecting it (about 15 minutes) |
+| [docs/ADMIN-GUIDE.md](docs/ADMIN-GUIDE.md) | How it works, mappings, permission sets, the intake rule, troubleshooting, data and privacy |
+| [docs/USER-GUIDE.md](docs/USER-GUIDE.md) | Everyday use in Asana and in Copado |
+
+## Repository layout
+
+```
+force-app/main/default/   Salesforce metadata: Apex, LWC, objects, permission sets, credentials, tab
+docs/                     Install, admin and user guides
+scripts/                  Contract check against live Asana, privacy guard
+config/                   Scratch org definition
+```
+
+Everything is in one package directory, **Asana Copado Sync**, which depends only on Copado
+(Copado Deployer). It works with or without Copado Connect.
+
+## Development
+
+Prerequisites: Node 18+ and the Salesforce CLI (`sf`). Then run:
+
+```bash
+npm ci
+```
+
+| Command | What it does |
+|---|---|
+| `npm run lint` | Checks Prettier formatting of the Apex and the LWC code |
+| `npm run format` | Applies Prettier formatting |
+| `npm run test:lwc` | Runs the LWC Jest tests |
+| `npm run check:privacy` | Fails when names, emails, org ids, My Domain hosts or real Asana gids appear in anything that ships |
+| `npm run verify:api -- --project <gid>` | Contract check against live Asana. It writes only to the project you name, which must be private |
+
+`verify:api` reads the Asana token from `ASANA_TOKEN`, either in the environment or in a git-ignored
+`.env` file. For the privacy guard, you can list extra private strings (your own names, hosts or
+gids), one per line, in a git-ignored `.privacy-denylist` file.
+
+To deploy to a sandbox and run every Apex test that ships with the sync (add `--dry-run` to only
+validate):
+
+```bash
+scripts/deploy.sh <alias>
+```
+
+The Apex tests make no real callouts and don't depend on org data. While polling or the nightly
+check is scheduled, Salesforce refuses to redeploy the two scheduler classes (`AsanaPollSchedule`,
+`AsanaNightlyCheckSchedule`), even when they haven't changed. The script then leaves them out;
+nothing else depends on them being redeployed.
+
+## Status
+
+Phase 1 (tasks ↔ user stories, the setup tab, the story panel and the docs) is built and its tests
+pass. End-to-end checks in a sandbox are under way. Next:
+
+1. Subtasks ↔ user story tasks, using the Asana Events API.
+2. Sprints, epics and releases.
+3. Packaging (managed 2GP) for customer installs.

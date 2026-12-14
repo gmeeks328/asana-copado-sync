@@ -1,0 +1,61 @@
+# Asana Copado Sync: user guide
+
+Your team plans work in Asana and delivers it with Copado. The Asana Copado Sync keeps the two in
+step, so you can work in whichever tool suits the moment.
+
+## What stays in sync
+
+Each task in a synced Asana project has a Copado user story, and the two share:
+
+- **Title** and **description** (formatting included),
+- **Status**: the task's section (or status field) and the story's status move together,
+- **Assignee** and **Developer** (matched by email address),
+- any other fields your admin mapped.
+
+A change on either side reaches the other: from Copado usually within seconds, from Asana within a
+few minutes (at the next scheduled sync).
+
+Each task also shows its story number and status in a **Copado Story** field, and has a link to the
+story in its attachments.
+
+## Working in Asana
+
+- **New task:** create it in a synced project. A user story is created for it at the next sync.
+- **Status:** move the task to another section (or change its status field). The story follows.
+- **Done:** completing the task gives the story the status your admin chose for completed work.
+
+## Working in Copado
+
+- **Status:** change the story's status as usual. The task moves to the matching section. Copado
+  often has finer statuses than Asana has sections (for example *Ready for Testing* and *Testing In
+  Progress* may both be *Review* in Asana). Your finer status is kept: the sync does not overwrite it
+  while the task stays in the matching section.
+- **Edits:** title, description, developer and other mapped fields reach Asana.
+
+## The Asana panel on a user story
+
+The **Asana** panel on the user story page shows:
+
+- the linked task (**Open in Asana**) and its project,
+- when the story last synced, and when the task last changed in Asana,
+- anything still waiting to reach Asana, and why a send failed, if one did,
+- the story's sync history.
+
+Its badge sums it up: **Synced**, **Waiting to send**, **Send failed**, **Not linked** or
+**Requested in Asana**.
+
+**Sync now** re-reads the task from Asana and sends anything waiting. Use it when you don't want to
+wait for the next scheduled sync, or to retry a failed send.
+
+**Send to Asana** appears on stories that have no task, if your team uses it. It asks Asana to create
+a task for the story. A moment later the task appears in Asana, and at the next sync it is linked
+to the story and moved to the right Asana project.
+
+## When something looks wrong
+
+- **The panel says Waiting to send:** your change is queued and goes out within a few minutes.
+- **The panel says Send failed:** the error under it says why (for example, the Asana project's
+  sync user lost access). Choose **Sync now** to try again, or ask your Salesforce admin.
+- **A change in Asana has not arrived:** wait for the next sync, or choose **Sync now**.
+- **The assignee did not carry over:** the person's email address in Asana and in Salesforce must
+  match.

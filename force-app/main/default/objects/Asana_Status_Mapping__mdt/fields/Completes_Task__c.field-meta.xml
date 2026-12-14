@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Completes_Task__c</fullName>
+    <defaultValue>false</defaultValue>
+    <description>This Copado status marks the Asana task complete, and a completed task takes this status (unless its current status already maps here).</description>
+    <fieldManageability>SubscriberControlled</fieldManageability>
+    <label>Completes Task</label>
+    <type>Checkbox</type>
+</CustomField>

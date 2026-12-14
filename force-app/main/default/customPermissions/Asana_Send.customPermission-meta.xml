@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomPermission xmlns="http://soap.sforce.com/2006/04/metadata">
+    <description>Copado changes made by users with this permission are sent to Asana right away, from their own session. Without it, changes still reach Asana at the next poll.</description>
+    <isLicensed>false</isLicensed>
+    <label>Send to Asana right away</label>
+</CustomPermission>

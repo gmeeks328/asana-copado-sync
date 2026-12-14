@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Target_Object__c</fullName>
+    <description>Copado object the mapping writes to.</description>
+    <fieldManageability>SubscriberControlled</fieldManageability>
+    <label>Target Object</label>
+    <required>false</required>
+    <type>Picklist</type>
+    <valueSet>
+        <restricted>true</restricted>
+        <valueSetDefinition>
+            <sorted>false</sorted>
+            <value>
+                <fullName>User Story</fullName>
+                <default>true</default>
+                <label>User Story</label>
+            </value>
+            <value>
+                <fullName>User Story Task</fullName>
+                <default>false</default>
+                <label>User Story Task</label>
+            </value>
+        </valueSetDefinition>
+    </valueSet>
+</CustomField>

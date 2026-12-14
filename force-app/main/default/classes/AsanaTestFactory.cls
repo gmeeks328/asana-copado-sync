@@ -1,0 +1,258 @@
+/**
+ * Shared test data: an injected AsanaSyncConfig (so tests never depend on the org's custom
+ * metadata), Asana task payloads, and an HTTP mock that answers by method and path and records
+ * what was sent. All gids and names are made up.
+ */
+@IsTest
+public class AsanaTestFactory {
+    public static final String WORKSPACE_GID = '9000000000000001';
+    public static final String PROJECT_GID = '1000000000000001';
+    public static final String INTAKE_GID = '1000000000000099';
+    public static final String SECTION_TODO = '2000000000000001';
+    public static final String SECTION_DOING = '2000000000000002';
+    public static final String SECTION_DONE = '2000000000000003';
+    public static final String STORY_FIELD_GID = '3000000000000001';
+    public static final String TASK_GID = '4000000000000001';
+    public static final String PROJECT_NAME = 'Asana Sync Test Project';
+    public static final String MODIFIED_AT = '2026-10-02T12:00:00.000Z';
+
+    /** Active values of the Copado status picklist, so tests work with any org's values. */
+    public static List<String> statusValues(Integer needed) {
+        List<String> values = new List<String>();
+        for (Schema.PicklistEntry entry : copado__User_Story__c.copado__Status__c.getDescribe().getPicklistValues()) {
+            if (entry.isActive()) {
+                values.add(entry.getValue());
+            }
+        }
+        Assert.isTrue(
+            values.size() >= needed,
+            'This test needs ' +
+                needed +
+                ' active copado__User_Story__c.copado__Status__c values; the org has ' +
+                values.size() +
+                '.'
+        );
+        return values;
+    }
+
+    /**
+     * statuses[0] <-> To do, statuses[1] <-> Doing, statuses[2] <-> Done (completes the task), and
+     * statuses[3] is a finer Copado status that also sends the task to Doing.
+     */
+    public static AsanaSyncConfig config() {
+        List<String> statuses = statusValues(4);
+        AsanaSyncConfig cfg = new AsanaSyncConfig();
+        cfg.syncEnabled = true;
+        cfg.workspaceGid = WORKSPACE_GID;
+        cfg.intakeProjectGid = INTAKE_GID;
+        AsanaSyncConfig.ProjectMapping project = new AsanaSyncConfig.ProjectMapping(
+            PROJECT_GID,
+            'Acme Web',
+            PROJECT_NAME
+        );
+        project.storyFieldGid = STORY_FIELD_GID;
+        cfg.projects.add(project);
+        cfg.statuses.add(new AsanaSyncConfig.StatusMapping(PROJECT_GID, SECTION_TODO, 'To do', statuses[0]).target());
+        cfg.statuses.add(new AsanaSyncConfig.StatusMapping(PROJECT_GID, SECTION_DOING, 'Doing', statuses[1]).target());
+        cfg.statuses.add(
+            new AsanaSyncConfig.StatusMapping(PROJECT_GID, SECTION_DONE, 'Done', statuses[2]).target().completing()
+        );
+        cfg.statuses.add(
+            new AsanaSyncConfig.StatusMapping(PROJECT_GID, SECTION_DOING, 'Doing', statuses[3]).target().onlyOutbound()
+        );
+        cfg.fields.add(new AsanaSyncConfig.FieldMapping('name', 'copado__User_Story_Title__c', 'Bidirectional'));
+        cfg.fields.add(new AsanaSyncConfig.FieldMapping('notes', 'copado__Functional_Specifications__c', 'Inbound'));
+        cfg.fields.add(new AsanaSyncConfig.FieldMapping('status', 'copado__Status__c', 'Bidirectional'));
+        cfg.fields.add(new AsanaSyncConfig.FieldMapping('assignee', 'copado__Developer__c', 'Bidirectional'));
+        AsanaSyncConfig.instance = cfg;
+        return cfg;
+    }
+
+    /** A Copado project to link stories to. Orgs that require more than Name fail readably. */
+    public static copado__Project__c insertProject() {
+        copado__Project__c project = new copado__Project__c(Name = PROJECT_NAME);
+        try {
+            insert project;
+        } catch (DmlException e) {
+            Assert.fail(
+                'Could not insert a copado__Project__c with only Name set, which every test needs: ' +
+                e.getDmlMessage(0)
+            );
+        }
+        return project;
+    }
+
+    /** A story, inserted with outbound sync suppressed; linked when taskGid is not null. */
+    public static copado__User_Story__c insertStory(Id projectId, String taskGid, String status) {
+        copado__User_Story__c story = new copado__User_Story__c(
+            copado__User_Story_Title__c = 'Checkout flow',
+            copado__Project__c = projectId,
+            copado__Status__c = status,
+            Asana_Task_Gid__c = taskGid,
+            Asana_Project_Gid__c = taskGid == null ? null : PROJECT_GID,
+            Asana_Modified_At__c = taskGid == null ? null : '2026-01-01T00:00:00.000Z'
+        );
+        AsanaSyncContext.inboundInProgress = true;
+        insert story;
+        AsanaSyncContext.inboundInProgress = false;
+        return [
+            SELECT Id, Name, copado__Status__c, copado__User_Story_Title__c
+            FROM copado__User_Story__c
+            WHERE Id = :story.Id
+        ];
+    }
+
+    public static Map<String, Object> taskNode(String gid, String sectionGid, Boolean completed) {
+        return new Map<String, Object>{
+            'gid' => gid,
+            'resource_type' => 'task',
+            'resource_subtype' => 'default_task',
+            'name' => 'Checkout flow',
+            'notes' => 'As a shopper I want to pay\n- card',
+            'html_notes' => '<body>As a shopper <strong>I want</strong> to pay<ul><li>card</li></ul></body>',
+            'completed' => completed,
+            'completed_at' => completed ? '2026-10-02T11:00:00.000Z' : null,
+            'created_at' => '2026-10-01T10:00:00.000Z',
+            'due_on' => '2026-11-01',
+            'modified_at' => MODIFIED_AT,
+            'permalink_url' => 'https://app.asana.com/0/' +
+            PROJECT_GID +
+            '/' +
+            gid,
+            'assignee' => new Map<String, Object>{
+                'gid' => '5000000000000001',
+                'email' => UserInfo.getUserEmail(),
+                'name' => 'Test User'
+            },
+            'parent' => null,
+            'num_subtasks' => 0,
+            'memberships' => new List<Object>{
+                new Map<String, Object>{
+                    'project' => new Map<String, Object>{ 'gid' => PROJECT_GID },
+                    'section' => new Map<String, Object>{ 'gid' => sectionGid, 'name' => sectionName(sectionGid) }
+                }
+            },
+            'custom_fields' => new List<Object>{ storyField(null) }
+        };
+    }
+
+    public static Map<String, Object> storyField(String text) {
+        return new Map<String, Object>{
+            'gid' => STORY_FIELD_GID,
+            'name' => AsanaSyncConfig.STORY_FIELD_NAME,
+            'resource_subtype' => 'text',
+            'text_value' => text,
+            'display_value' => text
+        };
+    }
+
+    /** A task in the intake project whose "Copado Story" field names a story. */
+    public static Map<String, Object> intakeNode(String gid, String storyName) {
+        Map<String, Object> node = taskNode(gid, null, false);
+        node.put('name', storyName);
+        node.put(
+            'memberships',
+            new List<Object>{
+                new Map<String, Object>{
+                    'project' => new Map<String, Object>{ 'gid' => INTAKE_GID },
+                    'section' => null
+                }
+            }
+        );
+        Map<String, Object> field = storyField(storyName);
+        field.put('gid', '3000000000000099'); // the intake project's own field: matched by name
+        node.put('custom_fields', new List<Object>{ field });
+        return node;
+    }
+
+    public static AsanaTask task(String gid, String sectionGid, Boolean completed) {
+        return AsanaTask.fromNode(taskNode(gid, sectionGid, completed));
+    }
+
+    public static String sectionName(String sectionGid) {
+        if (sectionGid == SECTION_TODO) {
+            return 'To do';
+        }
+        if (sectionGid == SECTION_DOING) {
+            return 'Doing';
+        }
+        return sectionGid == SECTION_DONE ? 'Done' : null;
+    }
+
+    public static String page(List<Object> nodes, String nextOffset) {
+        return JSON.serialize(
+            new Map<String, Object>{
+                'data' => nodes,
+                'next_page' => nextOffset == null
+                    ? null
+                    : new Map<String, Object>{
+                          'offset' => nextOffset,
+                          'path' => '/tasks',
+                          'uri' => 'https://example.com'
+                      }
+            }
+        );
+    }
+
+    public static String data(Object value) {
+        return JSON.serialize(new Map<String, Object>{ 'data' => value });
+    }
+
+    public static String error(String message) {
+        return JSON.serialize(
+            new Map<String, Object>{ 'errors' => new List<Object>{ new Map<String, Object>{ 'message' => message } } }
+        );
+    }
+
+    /** Answers the first route whose method matches and whose regex finds a match in the path. */
+    public class AsanaMock implements HttpCalloutMock {
+        private List<List<Object>> routes = new List<List<Object>>();
+        public List<HttpRequest> requests = new List<HttpRequest>();
+
+        public AsanaMock reply(String method, String pathPattern, Integer status, String body) {
+            routes.add(new List<Object>{ method, Pattern.compile(pathPattern), status, body });
+            return this;
+        }
+
+        public HttpResponse respond(HttpRequest req) {
+            requests.add(req);
+            String path = path(req);
+            HttpResponse res = new HttpResponse();
+            res.setHeader('Content-Type', 'application/json');
+            res.setStatusCode(200);
+            res.setBody('{"data":{}}');
+            for (List<Object> route : routes) {
+                if ((String) route[0] == req.getMethod() && ((Pattern) route[1]).matcher(path).find()) {
+                    res.setStatusCode((Integer) route[2]);
+                    res.setBody((String) route[3]);
+                    break;
+                }
+            }
+            return res;
+        }
+
+        /** Requests sent with this method whose path contains the text. */
+        public List<HttpRequest> sent(String method, String pathPart) {
+            List<HttpRequest> result = new List<HttpRequest>();
+            for (HttpRequest req : requests) {
+                if (req.getMethod() == method && path(req).contains(pathPart)) {
+                    result.add(req);
+                }
+            }
+            return result;
+        }
+    }
+
+    public static String path(HttpRequest req) {
+        return req.getEndpoint().removeStart(AsanaClient.ENDPOINT);
+    }
+
+    /** The `data` object of a JSON request body. */
+    public static Map<String, Object> bodyData(HttpRequest req) {
+        return (Map<String, Object>) ((Map<String, Object>) JSON.deserializeUntyped(req.getBody())).get('data');
+    }
+
+    public static Integer logCount(String status) {
+        return [SELECT COUNT() FROM Asana_Sync_Log__c WHERE Status__c = :status];
+    }
+}

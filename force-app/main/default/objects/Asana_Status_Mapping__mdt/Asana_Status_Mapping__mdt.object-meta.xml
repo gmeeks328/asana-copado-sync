@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomObject xmlns="http://soap.sforce.com/2006/04/metadata">
+    <description>Translates between an Asana section (or single-select option) of a mapped project and a Copado user story status.</description>
+    <label>Asana Status Mapping</label>
+    <pluralLabel>Asana Status Mappings</pluralLabel>
+    <visibility>Public</visibility>
+</CustomObject>
