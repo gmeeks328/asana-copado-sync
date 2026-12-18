@@ -11,7 +11,8 @@ Installing it takes about 15 minutes and needs no command line. Everything is se
 
 You need:
 
-- **Copado** (Copado Deployer) installed in the org, with at least one Copado project.
+- **Copado** (Copado Deployer) **27.26 or later** installed in the org, with at least one Copado
+  project.
 - A **Salesforce admin** with *Customize Application* and *Modify All Data* (the System
   Administrator profile has both).
 - An **Asana user for the sync**, with a personal access token. A dedicated user (for example
@@ -26,11 +27,23 @@ Copy it: Asana shows it once.
 
 ## 1. Install the package
 
-Open the install link you were given and choose **Install for Admins Only**. You give users access
-later, from the tab.
+Log into the org as an admin, open the install link and choose **Install for Admins Only**. You give
+users access later, from the tab.
 
-> **Installing from source** (until a package version is available): from a checkout of the repository,
-> `sf project deploy start --source-dir asana --target-org <your org>`. The result is the same.
+| Org | Install link (version 0.1.0) |
+|---|---|
+| Production or Developer Edition | https://login.salesforce.com/packaging/installPackage.apexp?p0=04tgL000000pUFNQA2 |
+| Sandbox | https://test.salesforce.com/packaging/installPackage.apexp?p0=04tgL000000pUFNQA2 |
+
+It is an **unlocked package**: every component can be seen and changed in your org.
+
+- **Upgrading:** open the link of the newer version and install it over the old one. Your settings,
+  mappings, Asana token, schedules and sync history stay. Upgrading replaces the package's own
+  components with the new version's, so changes made directly to them are lost; add your own
+  components alongside instead (see [Packaging](PACKAGING.md#what-customers-should-know-about-customizing)).
+- **Installing from source** instead: from a checkout of the repository, run
+  `sf project deploy start --source-dir force-app --target-org <your org>`. The result is the same,
+  without upgrades by link.
 
 ## 2. Follow the checklist
 
