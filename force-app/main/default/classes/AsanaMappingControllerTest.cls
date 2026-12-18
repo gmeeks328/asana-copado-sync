@@ -37,6 +37,15 @@ private class AsanaMappingControllerTest {
         Assert.isFalse(state.compatibleFields.get(AsanaFieldCatalog.NAME).isEmpty());
         Assert.isTrue(state.compatibleFields.containsKey(AsanaFieldCatalog.CUSTOM_FIELD + ':number'));
         Assert.isFalse(state.copadoStatuses.isEmpty());
+        String sprintLabel;
+        for (
+            AsanaMappingController.OptionView o : state.compatibleFields.get(AsanaFieldCatalog.CUSTOM_FIELD + ':enum')
+        ) {
+            if (o.value == 'copado__Sprint__c') {
+                sprintLabel = o.label;
+            }
+        }
+        Assert.isTrue(sprintLabel.endsWith('each option is a Copado sprint'), sprintLabel);
     }
 
     @IsTest

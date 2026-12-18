@@ -72,11 +72,14 @@ public without sharing class AsanaOutbox {
             if (current != null) {
                 fields.addAll(fields(current));
             }
-            Boolean isTask = storyId.getSObjectType() == copado__User_Story_Task__c.SObjectType;
+            // A sprint or release (AsanaPlanning) fills neither lookup: Record_Key__c names it.
+            Schema.SObjectType recordType = storyId.getSObjectType();
+            Boolean isTask = recordType == copado__User_Story_Task__c.SObjectType;
+            Boolean isStory = recordType == copado__User_Story__c.SObjectType;
             rows.add(
                 new Asana_Outbox__c(
                     Record_Key__c = key,
-                    User_Story__c = isTask ? null : storyId,
+                    User_Story__c = isStory ? storyId : null,
                     User_Story_Task__c = isTask ? storyId : null,
                     Changed_Fields__c = String.join(new List<String>(fields), ','),
                     Status__c = PENDING,

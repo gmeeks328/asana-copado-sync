@@ -55,6 +55,9 @@ every step in order. Each step has its own button or picker, so you never leave 
    the mapped projects; **Show recent activity** shows what it did. Below **Sync enabled**,
    **Subtasks ↔ Copado tasks** (off by default) also syncs Asana subtasks with the stories' Copado
    tasks: see *Subtasks* in the [admin guide](ADMIN-GUIDE.md#subtasks).
+   To sync Copado sprints and releases, give the Asana project a single-select field for each and
+   map it to the story's *Sprint* or *Release* in step 5: see *Sprints and releases* in the
+   [admin guide](ADMIN-GUIDE.md#sprints-and-releases).
 9. *(Optional, recommended)* **Give Copado users Asana User.** Search for users and select them. Their
    changes then reach Asana within seconds instead of at the next poll, and they get the Asana panel
    on user stories.

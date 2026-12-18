@@ -17,10 +17,12 @@ public without sharing class AsanaSyncLogger {
 
     /**
      * Buffers one log row. recordId is the user story, or a user story task (subtask sync): each
-     * fills its own lookup.
+     * fills its own lookup. Any other record (a sprint or release) fills neither: its message names it.
      */
     public static void log(String direction, String status, String taskGid, Id recordId, String message) {
-        Boolean isTask = recordId != null && recordId.getSObjectType() == copado__User_Story_Task__c.SObjectType;
+        Schema.SObjectType recordType = recordId == null ? null : recordId.getSObjectType();
+        Boolean isTask = recordType == copado__User_Story_Task__c.SObjectType;
+        Boolean isStory = recordType == copado__User_Story__c.SObjectType;
         System.debug(
             status == ERROR ? LoggingLevel.ERROR : LoggingLevel.INFO,
             'Asana sync ' + direction + ' ' + status + ' ' + taskGid + ': ' + message
@@ -30,7 +32,7 @@ public without sharing class AsanaSyncLogger {
                 Direction__c = direction,
                 Status__c = status,
                 Asana_Task_Gid__c = taskGid == null ? null : taskGid.abbreviate(32),
-                User_Story__c = isTask ? null : recordId,
+                User_Story__c = isStory ? recordId : null,
                 User_Story_Task__c = isTask ? recordId : null,
                 Message__c = message == null ? null : message.abbreviate(32000)
             )

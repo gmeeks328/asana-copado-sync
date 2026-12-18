@@ -243,6 +243,76 @@ public class AsanaTestFactory {
         );
     }
 
+    // ---- sprints and releases (AsanaPlanning) ----
+
+    public static final String SPRINT_FIELD_GID = '3000000000000201';
+    public static final String RELEASE_FIELD_GID = '3000000000000202';
+    public static final String OPTION_GID = '6000000000000001';
+    public static final String OTHER_OPTION_GID = '6000000000000002';
+
+    /** config() plus single-select fields "Sprint" and "Release" mapped both ways to the story's lookups. */
+    public static AsanaSyncConfig planningConfig() {
+        AsanaSyncConfig cfg = config();
+        cfg.fields.add(
+            new AsanaSyncConfig.FieldMapping(AsanaFieldCatalog.CUSTOM_FIELD, 'copado__Sprint__c', 'Bidirectional')
+                .customField(SPRINT_FIELD_GID, 'Sprint', 'enum')
+        );
+        cfg.fields.add(
+            new AsanaSyncConfig.FieldMapping(AsanaFieldCatalog.CUSTOM_FIELD, 'copado__Release__c', 'Bidirectional')
+                .customField(RELEASE_FIELD_GID, 'Release', 'enum')
+        );
+        return cfg;
+    }
+
+    /** A single-select custom field on a task; optionGid null for an empty field. */
+    public static Map<String, Object> enumField(String fieldGid, String optionGid, String optionName) {
+        return new Map<String, Object>{
+            'gid' => fieldGid,
+            'name' => fieldGid == SPRINT_FIELD_GID ? 'Sprint' : 'Release',
+            'resource_subtype' => 'enum',
+            'enum_value' => optionGid == null
+                ? null
+                : new Map<String, Object>{ 'gid' => optionGid, 'name' => optionName, 'enabled' => true },
+            'display_value' => optionName
+        };
+    }
+
+    /** taskNode() with a "Sprint" field showing the option (null for an empty field). */
+    public static Map<String, Object> sprintTaskNode(String gid, String optionGid, String optionName) {
+        Map<String, Object> node = taskNode(gid, SECTION_TODO, false);
+        ((List<Object>) node.get('custom_fields')).add(enumField(SPRINT_FIELD_GID, optionGid, optionName));
+        return node;
+    }
+
+    /** A sprint, inserted without queuing it for Asana. */
+    public static copado__Sprint__c insertSprint(Id projectId, String name, String optionGid) {
+        copado__Sprint__c sprint = new copado__Sprint__c(Name = name, Asana_Option_Gid__c = optionGid);
+        sprint.put('copado__Project__c', projectId);
+        AsanaSyncContext.inboundInProgress = true;
+        insert sprint;
+        AsanaSyncContext.inboundInProgress = false;
+        return sprint;
+    }
+
+    /** A release, inserted without queuing it for Asana. */
+    public static copado__Release__c insertRelease(Id projectId, String name, String optionGid) {
+        copado__Release__c release = new copado__Release__c(Name = name, Asana_Option_Gid__c = optionGid);
+        release.put('copado__Project__c', projectId);
+        AsanaSyncContext.inboundInProgress = true;
+        insert release;
+        AsanaSyncContext.inboundInProgress = false;
+        return release;
+    }
+
+    /** GET /custom_fields/{gid} answer listing options: each { gid, name, enabled }. */
+    public static String fieldOptions(List<List<Object>> options) {
+        List<Object> optionNodes = new List<Object>();
+        for (List<Object> o : options) {
+            optionNodes.add(new Map<String, Object>{ 'gid' => o[0], 'name' => o[1], 'enabled' => o[2] });
+        }
+        return data(new Map<String, Object>{ 'gid' => SPRINT_FIELD_GID, 'enum_options' => optionNodes });
+    }
+
     public static String page(List<Object> nodes, String nextOffset) {
         return JSON.serialize(
             new Map<String, Object>{

@@ -169,7 +169,10 @@ public inherited sharing class AsanaFieldCatalog {
                 return NUMERIC_TYPES.contains(type) || type == Schema.DisplayType.STRING;
             }
             when 'enum' {
-                return type == Schema.DisplayType.PICKLIST || type == Schema.DisplayType.STRING;
+                // A Sprint or Release lookup: each option stands for a record (AsanaPlanning).
+                return type == Schema.DisplayType.PICKLIST ||
+                    type == Schema.DisplayType.STRING ||
+                    AsanaPlanning.isPlanningField(d);
             }
             when 'multi_enum' {
                 return type == Schema.DisplayType.MULTIPICKLIST ||

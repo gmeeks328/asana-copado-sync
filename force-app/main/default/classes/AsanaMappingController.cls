@@ -710,7 +710,13 @@ public with sharing class AsanaMappingController {
                 List<OptionView> options = new List<OptionView>();
                 for (Schema.DescribeFieldResult d : fields) {
                     if (AsanaFieldCatalog.isCompatible(entry, type, d)) {
-                        options.add(new OptionView(d.getName(), d.getLabel() + ' (' + d.getName() + ')'));
+                        String label = d.getLabel() + ' (' + d.getName() + ')';
+                        String target = type == 'enum' ? AsanaPlanning.targetOf(d) : null;
+                        if (target != null) {
+                            // Options and records are created both ways (AsanaPlanning).
+                            label += ' · each option is a Copado ' + AsanaPlanning.noun(target);
+                        }
+                        options.add(new OptionView(d.getName(), label));
                     }
                 }
                 options.sort();

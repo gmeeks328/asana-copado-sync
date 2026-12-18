@@ -41,6 +41,15 @@ finer statuses (*In Progress*, *Waiting on someone else*, *Deferred*) are kept w
 open. Deleting a subtask in Asana keeps the Copado task, which is then no longer linked. Only
 first-level subtasks sync, not subtasks of subtasks.
 
+## Sprints and releases
+
+If your admin mapped Asana single-select fields to Copado's **Sprint** and **Release**, each option
+of those fields is a Copado sprint (or release) in the story's Copado project. Pick an option on a
+task and the story gets that sprint; set the story's sprint in Copado and the task's field follows.
+A new option used in Asana creates the sprint in Copado, and a new sprint in Copado adds an option.
+Renaming a sprint in Copado renames its option; renaming an option in Asana renames the sprint
+overnight. Dates, status and the other sprint details stay in Copado.
+
 ## The Asana panel on a user story
 
 The **Asana** panel on the user story page shows:

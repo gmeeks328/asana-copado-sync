@@ -254,6 +254,38 @@ async function main() {
         return 'completed_at set, then cleared';
     });
 
+    await check('Single-select options (sprints and releases)', async () => {
+        // Copado sprints and releases become options of a single-select field: create one, find
+        // that a second with the same name is refused, rename it, set it on the task and read it
+        // back, then clear the task and disable the option (options cannot be deleted).
+        const fieldGid = fields.stage.gid;
+        const name = `[sync-test] Sprint ${Date.now()}`;
+        const option = (await asana('POST', `/custom_fields/${fieldGid}/enum_options`, { name })).data;
+        let duplicate = 'accepted';
+        try {
+            await asana('POST', `/custom_fields/${fieldGid}/enum_options`, { name });
+        } catch (e) {
+            duplicate = /duplicate|already exists/i.test(String(e.message)) ? 'refused' : `failed: ${e.message}`;
+        }
+        assert(duplicate === 'refused', `a duplicate option name was ${duplicate}`);
+        const renamed = (await asana('PUT', `/enum_options/${option.gid}`, { name: `${name} (renamed)` })).data;
+        assert(renamed.name === `${name} (renamed)`, 'the option was not renamed');
+        const before = (await getTask(task.gid)).modified_at;
+        await asana('PUT', `/tasks/${task.gid}`, { custom_fields: { [fieldGid]: option.gid } });
+        const value = (await getTask(task.gid)).custom_fields.find((f) => f.gid === fieldGid);
+        assert(value?.enum_value?.gid === option.gid, 'enum_value.gid does not name the option set');
+        const setAt = (await getTask(task.gid)).modified_at;
+        await asana('PUT', `/enum_options/${option.gid}`, { name });
+        const afterRename = (await getTask(task.gid)).modified_at;
+        await asana('PUT', `/tasks/${task.gid}`, { custom_fields: { [fieldGid]: null } });
+        const disabled = (await asana('PUT', `/enum_options/${option.gid}`, { enabled: false })).data;
+        assert(disabled.enabled === false, 'the option could not be disabled');
+        return (
+            `create, rename, set, disable ok; duplicate name ${duplicate}; renaming an option ` +
+            `${afterRename === setAt ? 'leaves' : 'changes'} the task's modified_at (set changed it: ${before !== setAt})`
+        );
+    });
+
     await check('Users by email', async () => {
         assert(me.email, 'the token user has no visible email');
         const found = (await asana('GET', `/users/${encodeURIComponent(me.email)}?${qs({ opt_fields: 'email' })}`)).data;
