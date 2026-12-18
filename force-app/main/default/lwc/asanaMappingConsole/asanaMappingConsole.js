@@ -1,7 +1,8 @@
 /**
  * The Mappings section of the Asana Sync Setup tab: which Asana projects sync into which Copado
  * projects, which Copado status each section (or single-select option) means, and which task fields
- * fill which user story fields. Saving deploys custom metadata records and adds the "Copado Story"
+ * fill which user story fields. Projects are a split view: the list on the left says which ones
+ * still need something, and the selected one's status table is on the right. Saving deploys custom metadata records and adds the "Copado Story"
  * field to new Asana projects. Server side: AsanaMappingController.
  */
 import { LightningElement } from 'lwc';
@@ -119,6 +120,7 @@ export default class AsanaMappingConsole extends LightningElement {
     fields = [];
     asanaProjects;
     errors = [];
+    selectedKey;
 
     connectedCallback() {
         this.load();
@@ -262,9 +264,39 @@ export default class AsanaMappingConsole extends LightningElement {
         return [...byGid.values()].sort((a, b) => a.name.localeCompare(b.name));
     }
 
+    /** The project shown on the right: the one picked in the list, else the first. */
+    get activeKey() {
+        const picked = this.projects.find((p) => p.key === this.selectedKey);
+        if (picked) {
+            return picked.key;
+        }
+        return this.projects.length ? this.projects[0].key : undefined;
+    }
+
+    get selectedProjects() {
+        return this.projectViews.filter((p) => p.isSelected);
+    }
+
     get projectViews() {
         const statuses = (this.state && this.state.copadoStatuses) || [];
+        const active = this.activeKey;
         return this.projects.map((p, index) => {
+            const isSelected = p.key === active;
+            const mapped = p.rows.filter((r) => r.copadoStatus).length;
+            const unmapped = p.rows.length - mapped;
+            const ready = !!p.projectGid && !!p.copadoProjectName && unmapped === 0 && p.rows.length > 0;
+            let navSubtitle;
+            if (!p.projectGid) {
+                navSubtitle = 'Choose the Asana project';
+            } else if (!p.copadoProjectName) {
+                navSubtitle = 'Needs a Copado project';
+            } else if (!p.details) {
+                navSubtitle = p.copadoProjectName;
+            } else if (unmapped) {
+                navSubtitle = `${p.copadoProjectName} · ${unmapped} not mapped`;
+            } else {
+                navSubtitle = `${p.copadoProjectName} · ${mapped} mapped`;
+            }
             const used = new Set(p.rows.map((r) => r.copadoStatus).filter(Boolean));
             const targetOptions = [
                 { value: '', label: '(leave the task where it is)' },
@@ -276,6 +308,13 @@ export default class AsanaMappingConsole extends LightningElement {
             return {
                 ...p,
                 number: index + 1,
+                isSelected,
+                ariaCurrent: isSelected ? 'true' : null,
+                navClass: 'project-nav-item' + (isSelected ? ' project-nav-item_selected' : ''),
+                navSubtitle,
+                navIcon: ready ? 'utility:success' : 'utility:warning',
+                navIconVariant: ready ? 'success' : 'warning',
+                navIconLabel: ready ? 'Ready' : 'Needs attention',
                 title: p.projectName || 'New project',
                 isNew: !p.projectGid,
                 loadingDetails: !!p.projectGid && !p.details && !p.detailsError,
@@ -374,12 +413,20 @@ export default class AsanaMappingConsole extends LightningElement {
                 rows: [],
             },
         ];
+        this.selectedKey = this.projects[this.projects.length - 1].key;
         this.dirty = true;
+    }
+
+    handleSelectProject(event) {
+        this.selectedKey = event.currentTarget.dataset.key;
     }
 
     handleRemoveProject(event) {
         const projectKey = event.target.dataset.key;
         this.projects = this.projects.filter((p) => p.key !== projectKey);
+        if (this.selectedKey === projectKey) {
+            this.selectedKey = undefined;
+        }
         this.dirty = true;
     }
 

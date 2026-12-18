@@ -5,7 +5,7 @@ the Asana projects you choose become user stories in the matching Copado project
 side reach the other: title, description, status, assignee and any field you map.
 
 Installing it takes about 15 minutes and needs no command line. Everything is set up from one tab,
-**Asana Sync Setup**, whose checklist walks you through it.
+**Asana Sync Setup**, which walks you through it in five stages.
 
 ## Before you start
 
@@ -30,10 +30,10 @@ Copy it: Asana shows it once.
 Log into the org as an admin, open the install link and choose **Install for Admins Only**. You give
 users access later, from the tab.
 
-| Org | Install link (version 0.1.0) |
+| Org | Install link (version 0.2.0) |
 |---|---|
-| Production or Developer Edition | https://login.salesforce.com/packaging/installPackage.apexp?p0=04tgL000000pUFNQA2 |
-| Sandbox | https://test.salesforce.com/packaging/installPackage.apexp?p0=04tgL000000pUFNQA2 |
+| Production or Developer Edition | https://login.salesforce.com/packaging/installPackage.apexp?p0=04tgL000000plxlQAA |
+| Sandbox | https://test.salesforce.com/packaging/installPackage.apexp?p0=04tgL000000plxlQAA |
 
 It is an **unlocked package**: every component can be seen and changed in your org.
 
@@ -41,22 +41,28 @@ It is an **unlocked package**: every component can be seen and changed in your o
   mappings, Asana token, schedules and sync history stay. Upgrading replaces the package's own
   components with the new version's, so changes made directly to them are lost; add your own
   components alongside instead (see [Packaging](PACKAGING.md#what-customers-should-know-about-customizing)).
+  If the install stops because scheduled Apex jobs are pending, set polling and the nightly check
+  to **Off** on the Asana Sync Setup tab, install, then schedule them again.
 - **Installing from source** instead: from a checkout of the repository, run
   `sf project deploy start --source-dir force-app --target-org <your org>`. The result is the same,
   without upgrades by link.
 
-## 2. Follow the checklist
+## 2. Follow the setup stages
 
-Open the **App Launcher**, search for **Asana Sync Setup** and open it. The **Get started** panel lists
-every step in order. Each step has its own button or picker, so you never leave the tab.
+Open the **App Launcher**, search for **Asana Sync Setup** and open it. At the top, four tiles show
+the sync's health: **Sync**, **Last poll**, **Outbox** and **Instant sync**. Below them, **Setup**
+walks you through five stages: **Connect** (steps 1–3), **Map** (4–5), **Schedule** (6–7), **Go
+live** (8–9) and the optional **Extras** (10–11). It opens on the first stage with work left; click
+any stage to jump to it. Each step has its own button or picker, so you never leave the tab.
 
 1. **Give yourself Asana Sync Admin.** One click. It lets your session use the Asana credential.
 2. **Connect Asana.** Paste the token and choose **Save and connect**. The token is stored encrypted
    in the *Asana* external credential and never shown again. The panel then shows whom Asana
    recognized.
 3. **Choose the Asana workspace.** This is picked for you if the token reaches only one.
-4. **Map Asana projects to Copado projects.** In **Mappings** below the checklist, choose **Add Asana
-   project**, pick the project, then its Copado project. Each section of the Asana project gets a
+4. **Map Asana projects to Copado projects.** **Go to mappings** scrolls down to **Mappings**. Choose
+   **Add Asana project**, pick the project, then its Copado project. The project list on the left
+   marks any project that still needs something; the selected project's statuses are on the right. Each section of the Asana project gets a
    suggested Copado status; adjust the suggestions as needed.
 5. **Choose the fields to sync.** Task name, description, status and assignee are suggested. Add any
    Asana custom field you want. Then choose **Save**. Saving adds a **Copado Story** text field to
@@ -82,7 +88,8 @@ every step in order. Each step has its own button or picker, so you never leave 
     [admin guide](ADMIN-GUIDE.md#instant-sync-optional), which also explains what the Site can and
     cannot do.
 
-When every required step is done, the panel says **Setup complete** and folds itself away.
+When every required step is done, Setup folds into one green **Setup complete** line. Click a
+stage in it, or **Edit setup**, to open it again.
 
 ## 3. Add the Asana cards to the user story page
 
@@ -104,8 +111,9 @@ When every required step is done, the panel says **Setup complete** and folds it
   instant sync), the story's status changes.
 - Change a story's status in Copado. Within seconds (or at the next poll, for users without Asana
   User), the task moves to the mapped section.
-- **Asana Sync Setup** → **Show recent activity** lists every sync action. The checklist's
-  *things to check* list names any configuration problem.
+- **Asana Sync Setup** → **Show recent activity** lists every sync action, and *things to check*
+  names any configuration problem. The **Outbox** tile turns amber when a change failed to send;
+  its **Review** link opens both lists.
 
 ## Turning it off or removing it
 

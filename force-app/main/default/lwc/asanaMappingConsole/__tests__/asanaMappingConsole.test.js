@@ -329,6 +329,43 @@ describe('c-asana-mapping-console', () => {
         expect($(el, '.save-button').disabled).toBe(false);
     });
 
+    it('lists projects on the left and shows the picked one on the right', async () => {
+        const zebra = { ...SAVED_PROJECT, projectGid: '1002', projectName: 'Zebra', copadoProjectName: null };
+        getState.mockResolvedValue(state({ projects: [SAVED_PROJECT, zebra], fieldsSuggested: false }));
+        const el = await render();
+
+        const nav = $$(el, '.project-nav-item');
+        expect(nav.map((n) => n.querySelector('.nav-title').textContent)).toEqual(['Apollo', 'Zebra']);
+        expect(nav[0].querySelector('.nav-subtitle').textContent).toBe('Acme Web · 1 not mapped');
+        expect(nav[1].querySelector('.nav-subtitle').textContent).toBe('Needs a Copado project');
+        expect(nav[0].getAttribute('aria-current')).toBe('true');
+        expect(nav[1].querySelector('lightning-icon').alternativeText).toBe('Needs attention');
+        expect($$(el, '.project').length).toBe(1);
+        expect($(el, '.project-name').textContent).toBe('Apollo');
+
+        await click(el, '.project-nav-item', 1);
+        expect($(el, '.project-name').textContent).toBe('Zebra');
+        expect($(el, '.project-nav-item_selected').dataset.key).toBe(nav[1].dataset.key);
+
+        await click(el, '.remove-project');
+        expect($(el, '.project-name').textContent).toBe('Apollo');
+    });
+
+    it('selects a project as soon as it is added, and says when there are none', async () => {
+        getState.mockResolvedValue(state({ projects: [SAVED_PROJECT], fieldsSuggested: false }));
+        const el = await render();
+
+        await click(el, '.add-project');
+        expect($(el, '.asana-project-picker')).not.toBeNull();
+        expect($$(el, '.project-nav-item')[1].querySelector('.nav-subtitle').textContent).toBe(
+            'Choose the Asana project',
+        );
+
+        await click(el, '.remove-project');
+        await click(el, '.remove-project');
+        expect($(el, '.no-projects')).not.toBeNull();
+    });
+
     it('shows a project that could not be read, and retries', async () => {
         getState.mockResolvedValue(state({ projects: [SAVED_PROJECT] }));
         getProjectDetails.mockRejectedValueOnce({ body: { message: 'Asana is down' } });

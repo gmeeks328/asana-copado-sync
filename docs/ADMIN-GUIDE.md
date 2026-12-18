@@ -117,7 +117,8 @@ Users without any of these can still edit stories: their changes reach Asana at 
 
 ## Subtasks
 
-Switch on **Subtasks ↔ Copado tasks** under **Sync enabled** in **Get started**. It is off by
+Switch on **Subtasks ↔ Copado tasks** under **Sync enabled** in the **Go live** stage of **Asana Sync
+Setup**. It is off by
 default. From then on, the first-level subtasks of every linked story's Asana task stay in step with
 that story's Copado **user story tasks**:
 
@@ -257,7 +258,7 @@ Sync Automation** permission set: use of the Asana credential and nothing else.
    **New**: any label (for example *Asana Webhooks*), any active home page (the default is fine), and
    **Active** checked. You don't need to change anything else, and you don't need to give the guest
    user any access yourself.
-2. In **Asana Sync Setup** → **Get started** → **Instant sync**, choose **Set up instant sync**, pick
+2. In **Asana Sync Setup** → **Extras** → **Instant sync** (or **Set up** on the **Instant sync** tile), choose **Set up instant sync**, pick
    the Site, and choose **Turn on instant sync**. The sync gives the two users their permission
    sets and registers one Asana webhook per synced project (the intake project included). This
    takes a few seconds; **Refresh** shows the result: *N of N project webhooks working*.
@@ -271,7 +272,8 @@ webhook.
 
 Asana deactivates a webhook that keeps failing, and deletes it after about a day of failures. The
 **nightly check** looks at every webhook and re-registers any that are missing or inactive, logging
-what it did. **Get started** shows how many webhooks are working, names any that are not, and shows
+what it did. The **Instant sync** tile shows how many webhooks are working (amber when one is not), and
+the **Extras** stage names any that are not and shows
 when Asana last rang.
 
 Polls never overlap, whatever starts them (a ring, the schedule or **Run a sync now**): a second one
@@ -284,7 +286,7 @@ The Site and its guest user stay; delete the Site in **Setup → Sites** if noth
 
 ## Troubleshooting
 
-- **Get started** → *things to check* lists configuration problems: a mapped Copado field that no
+- **Asana Sync Setup** → *things to check* lists configuration problems: a mapped Copado field that no
   longer exists, a missing workspace, polling not scheduled, and so on.
 - **Show recent activity** in the tab, and the **Asana Sync Logs** records, show every sync action
   and error. Errors name the task and story.
@@ -299,7 +301,7 @@ The Site and its guest user stay; delete the Site in **Setup → Sites** if noth
 - **"Asana did not accept the token"** (or every call fails with 401): first check **Setup → Named
   Credentials → Asana API**. *Generate Authorization Header* must be **off** and *Allow Formulas in
   HTTP Header* must be **on**. The token travels in a formula header that Salesforce only fills in
-  with those two settings. The package ships them this way, and **Get started** flags it if either
+  with those two settings. The package ships them this way, and **Asana Sync Setup** flags it if either
   one is changed. If both are right, the token was cut short, revoked, or its Asana user
   deactivated: create a new token and save it again in step 2.
 - **"We couldn't access the credential"**: the running user lacks Asana Sync Admin or Asana User.
