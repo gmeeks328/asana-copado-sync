@@ -181,6 +181,68 @@ public class AsanaTestFactory {
         return sectionGid == SECTION_DONE ? 'Done' : null;
     }
 
+    // ---- subtask sync (Phase 2) ----
+
+    public static final String SUBTASK_GID = '6000000000000001';
+    public static final String SUBTASK_MODIFIED_AT = '2026-10-03T09:00:00.000Z';
+
+    /** A first-level subtask as GET /tasks/{gid}/subtasks lists it. */
+    public static Map<String, Object> subtaskNode(String gid, String name, Boolean completed) {
+        return new Map<String, Object>{
+            'gid' => gid,
+            'resource_type' => 'task',
+            'name' => name,
+            'notes' => 'Check the totals',
+            'completed' => completed,
+            'modified_at' => SUBTASK_MODIFIED_AT,
+            'permalink_url' => 'https://app.asana.com/0/0/' + gid,
+            'parent' => new Map<String, Object>{ 'gid' => TASK_GID }
+        };
+    }
+
+    /** A Copado task, inserted with the sync's triggers suppressed; linked when gid is not null. */
+    public static copado__User_Story_Task__c insertTask(Id storyId, String subject, String status, String gid) {
+        copado__User_Story_Task__c task = new copado__User_Story_Task__c(
+            copado__User_Story__c = storyId,
+            copado__Subject__c = subject,
+            copado__Status__c = status,
+            Asana_Task_Gid__c = gid,
+            Asana_Modified_At__c = gid == null ? null : '2026-01-01T00:00:00.000Z',
+            Asana_Last_Synced__c = gid == null ? null : Datetime.now()
+        );
+        AsanaSyncContext.inboundInProgress = true;
+        insert task;
+        AsanaSyncContext.inboundInProgress = false;
+        return task;
+    }
+
+    /** One entry of an events feed: a task event, with an optional parent. */
+    public static Map<String, Object> taskEvent(String action, String taskGid, String parentType, String parentGid) {
+        return new Map<String, Object>{
+            'action' => action,
+            'resource' => new Map<String, Object>{ 'gid' => taskGid, 'resource_type' => 'task' },
+            'parent' => parentGid == null
+                ? null
+                : new Map<String, Object>{ 'gid' => parentGid, 'resource_type' => parentType }
+        };
+    }
+
+    public static String events(List<Object> events, String syncToken, Boolean hasMore) {
+        return JSON.serialize(new Map<String, Object>{ 'data' => events, 'sync' => syncToken, 'has_more' => hasMore });
+    }
+
+    /** What Asana answers a read without a valid sync token. */
+    public static String eventsRestart(String syncToken) {
+        return JSON.serialize(
+            new Map<String, Object>{
+                'errors' => new List<Object>{
+                    new Map<String, Object>{ 'message' => 'Sync token invalid or too old.' }
+                },
+                'sync' => syncToken
+            }
+        );
+    }
+
     public static String page(List<Object> nodes, String nextOffset) {
         return JSON.serialize(
             new Map<String, Object>{

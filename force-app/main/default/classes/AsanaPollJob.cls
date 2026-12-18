@@ -6,6 +6,12 @@
  * which is how Copado changes from users without the Asana_Send permission, and failed sends,
  * reach Asana.
  *
+ * With subtask sync on (Sync_Subtasks__c), each project's tasks are followed by its events feed:
+ * editing a subtask does not change its parent's modified_at, but the project's events name it.
+ * The stories whose subtasks changed have their subtask list read once and reconciled with
+ * AsanaSubtaskSync. The feed's sync token is kept per project (Asana_Project_State__c) and saved
+ * only after its events were applied.
+ *
  * Runs as the admin who scheduled it. Schedule with AsanaSetup.schedulePolling(); run once with
  * AsanaSetup.runPollNow().
  */
@@ -15,8 +21,23 @@ public without sharing class AsanaPollJob implements Queueable, Database.AllowsC
     @TestVisible
     private static final Integer PAGE_SIZE = 50;
 
+    /** Event reads per job; the rest of a busy feed is read by the next job in the chain. */
+    @TestVisible
+    private static final Integer EVENT_READS_PER_JOB = 5;
+    /** Subtask lists read per job (each is one callout, or more for very long lists). */
+    @TestVisible
+    private static final Integer PARENTS_PER_JOB = 40;
+
     @TestVisible
     private Integer projectIndex = 0;
+    /** The current project's tasks are done; its subtask events are being read. */
+    @TestVisible
+    private Boolean readingSubtasks = false;
+    /** Story task gids whose subtasks still need reading, or null before the events are read. */
+    private List<String> parentQueue;
+    /** Sync token after the events read so far (saved once they are applied). */
+    private String eventToken;
+    private Boolean moreEvents = false;
     @TestVisible
     private String offset;
     private String since;
@@ -39,7 +60,11 @@ public without sharing class AsanaPollJob implements Queueable, Database.AllowsC
         }
         List<String> projectGids = cfg.pollProjectGids();
         if (projectIndex < projectGids.size()) {
-            pollPage(projectGids[projectIndex]);
+            if (readingSubtasks) {
+                pollSubtasks(projectGids[projectIndex]);
+            } else {
+                pollPage(projectGids[projectIndex], cfg.syncSubtasks);
+            }
         }
         Boolean finished = projectIndex >= projectGids.size();
         if (finished && !failed) {
@@ -53,7 +78,8 @@ public without sharing class AsanaPollJob implements Queueable, Database.AllowsC
         }
     }
 
-    private void pollPage(String projectGid) {
+    private void pollPage(String projectGid, Boolean followSubtasks) {
+        Boolean pageFailed = false;
         try {
             AsanaClient.ListPage page = new AsanaClient()
                 .getPage(
@@ -74,6 +100,7 @@ public without sharing class AsanaPollJob implements Queueable, Database.AllowsC
             offset = page.nextOffset;
         } catch (Exception e) {
             failed = true;
+            pageFailed = true;
             offset = null;
             AsanaSyncLogger.log(
                 AsanaSyncLogger.POLL,
@@ -87,8 +114,160 @@ public without sharing class AsanaPollJob implements Queueable, Database.AllowsC
             );
         }
         if (offset == null) {
-            projectIndex++;
+            if (followSubtasks && !pageFailed) {
+                readingSubtasks = true;
+            } else {
+                projectIndex++;
+            }
         }
+    }
+
+    /**
+     * One step of a project's subtask pass: read its events (first), then reconcile a batch of
+     * the stories they name. When none are left, saves the token and moves to the next project.
+     */
+    private void pollSubtasks(String projectGid) {
+        try {
+            AsanaClient client = new AsanaClient();
+            if (parentQueue == null) {
+                readEvents(client, projectGid);
+            }
+            Map<String, List<AsanaSubtaskSync.Subtask>> batch = new Map<String, List<AsanaSubtaskSync.Subtask>>();
+            while (!parentQueue.isEmpty() && batch.size() < PARENTS_PER_JOB) {
+                String parentGid = parentQueue.remove(0);
+                batch.put(parentGid, AsanaSubtaskSync.read(client, parentGid));
+            }
+            AsanaSubtaskSync.Result result = new AsanaSubtaskSync(AsanaSyncLogger.POLL).reconcile(batch);
+            AsanaOutbox.record(result.outbound);
+            if (!parentQueue.isEmpty()) {
+                return;
+            }
+            if (moreEvents) {
+                parentQueue = null; // read on from eventToken next job
+                return;
+            }
+            saveEventToken(projectGid, eventToken);
+        } catch (Exception e) {
+            AsanaSyncLogger.log(
+                AsanaSyncLogger.POLL,
+                AsanaSyncLogger.ERROR,
+                null,
+                null,
+                'Reading subtask changes of Asana project ' +
+                    projectGid +
+                    ' failed; the next poll reads the same changes again: ' +
+                    e.getMessage()
+            );
+        }
+        readingSubtasks = false;
+        parentQueue = null;
+        eventToken = null;
+        moreEvents = false;
+        projectIndex++;
+    }
+
+    /** Reads the project's events since the stored (or in-flight) token into parentQueue. */
+    private void readEvents(AsanaClient client, String projectGid) {
+        String token = eventToken;
+        if (token == null) {
+            for (Asana_Project_State__c state : [
+                SELECT Events_Sync_Token__c
+                FROM Asana_Project_State__c
+                WHERE Project_Gid__c = :projectGid
+                LIMIT 1
+            ]) {
+                token = state.Events_Sync_Token__c;
+            }
+        }
+        Set<String> parents = new Set<String>();
+        Set<String> taskGids = new Set<String>();
+        moreEvents = false;
+        for (Integer read = 0; read < EVENT_READS_PER_JOB; read++) {
+            AsanaClient.EventPage page = client.getEvents(projectGid, token);
+            if (page.restarted) {
+                AsanaSyncLogger.log(
+                    AsanaSyncLogger.POLL,
+                    AsanaSyncLogger.SUCCESS,
+                    null,
+                    null,
+                    (token == null
+                        ? 'Started following subtask changes in Asana project ' + projectGid + '.'
+                        : 'The subtask change feed of Asana project ' +
+                          projectGid +
+                          ' had expired and was restarted.') +
+                    ' Subtask edits made before now are picked up by the nightly check.'
+                );
+                token = page.syncToken;
+                break;
+            }
+            collect(page.data, parents, taskGids);
+            token = page.syncToken;
+            moreEvents = page.hasMore;
+            if (!moreEvents) {
+                break;
+            }
+        }
+        eventToken = token;
+        // Events on linked subtasks: re-read their story's task.
+        if (!taskGids.isEmpty()) {
+            for (copado__User_Story_Task__c task : [
+                SELECT copado__User_Story__r.Asana_Task_Gid__c
+                FROM copado__User_Story_Task__c
+                WHERE Asana_Task_Gid__c IN :taskGids
+            ]) {
+                if (task.copado__User_Story__r.Asana_Task_Gid__c != null) {
+                    parents.add(task.copado__User_Story__r.Asana_Task_Gid__c);
+                }
+            }
+        }
+        parentQueue = new List<String>();
+        if (!parents.isEmpty()) {
+            for (copado__User_Story__c story : [
+                SELECT Asana_Task_Gid__c
+                FROM copado__User_Story__c
+                WHERE Asana_Task_Gid__c IN :parents
+            ]) {
+                parentQueue.add(story.Asana_Task_Gid__c);
+            }
+        }
+    }
+
+    /**
+     * Picks the subtask-related task events: a task added under a parent task names that parent;
+     * any other task event names the task, which matters if it is a linked subtask.
+     */
+    @TestVisible
+    private static void collect(List<Object> events, Set<String> parents, Set<String> taskGids) {
+        for (Object item : events) {
+            if (!(item instanceof Map<String, Object>)) {
+                continue;
+            }
+            Map<String, Object> event = (Map<String, Object>) item;
+            Map<String, Object> resource = event.get('resource') instanceof Map<String, Object>
+                ? (Map<String, Object>) event.get('resource')
+                : null;
+            if (resource == null || resource.get('resource_type') != 'task') {
+                continue;
+            }
+            Map<String, Object> parent = event.get('parent') instanceof Map<String, Object>
+                ? (Map<String, Object>) event.get('parent')
+                : null;
+            if (parent != null && parent.get('resource_type') == 'task') {
+                parents.add((String) parent.get('gid'));
+            }
+            if (resource.get('gid') != null) {
+                taskGids.add((String) resource.get('gid'));
+            }
+        }
+    }
+
+    private static void saveEventToken(String projectGid, String token) {
+        upsert new Asana_Project_State__c(
+            Project_Gid__c = projectGid,
+            Events_Sync_Token__c = token,
+            Events_Read_At__c = Datetime.now()
+        )
+            Asana_Project_State__c.Project_Gid__c;
     }
 
     private static void saveWatermark(Datetime value) {

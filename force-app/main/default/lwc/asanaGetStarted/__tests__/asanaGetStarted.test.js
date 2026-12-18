@@ -10,6 +10,7 @@ import setIntakeProject from '@salesforce/apex/AsanaSetupController.setIntakePro
 import searchUsers from '@salesforce/apex/AsanaSetupController.searchUsers';
 import grantUserAccess from '@salesforce/apex/AsanaSetupController.grantUserAccess';
 import setSyncEnabled from '@salesforce/apex/AsanaSetupController.setSyncEnabled';
+import setSubtaskSync from '@salesforce/apex/AsanaSetupController.setSubtaskSync';
 import setPolling from '@salesforce/apex/AsanaSetupController.setPolling';
 import setNightlyCheck from '@salesforce/apex/AsanaSetupController.setNightlyCheck';
 import runPollNow from '@salesforce/apex/AsanaSetupController.runPollNow';
@@ -32,6 +33,7 @@ jest.mock('@salesforce/apex/AsanaSetupController.grantUserAccess', () => ({ defa
     virtual: true,
 });
 jest.mock('@salesforce/apex/AsanaSetupController.setSyncEnabled', () => ({ default: jest.fn() }), { virtual: true });
+jest.mock('@salesforce/apex/AsanaSetupController.setSubtaskSync', () => ({ default: jest.fn() }), { virtual: true });
 jest.mock('@salesforce/apex/AsanaSetupController.setPolling', () => ({ default: jest.fn() }), { virtual: true });
 jest.mock('@salesforce/apex/AsanaSetupController.setNightlyCheck', () => ({ default: jest.fn() }), {
     virtual: true,
@@ -292,6 +294,18 @@ describe('c-asana-get-started', () => {
         await click(el, '.run-nightly-button');
         expect(runPollNow).toHaveBeenCalled();
         expect(runNightlyCheckNow).toHaveBeenCalled();
+    });
+
+    it('switches subtask sync on', async () => {
+        setSubtaskSync.mockImplementation(({ enabled }) => Promise.resolve(status({ subtasksEnabled: enabled })));
+        const el = await render();
+        listen(el);
+        expect($(el, '.subtask-toggle').checked).toBe(false);
+
+        await change(el, '.subtask-toggle', {}, { checked: true });
+        expect(setSubtaskSync).toHaveBeenCalledWith({ enabled: true });
+        expect($(el, '.subtask-toggle').checked).toBe(true);
+        expect(toasts.pop().message).toBe('Subtasks now sync with Copado tasks.');
     });
 
     it('finds users and gives the selected ones Asana User', async () => {

@@ -35,6 +35,7 @@ public with sharing class AsanaSetupController {
         status.intakeProjectGid = cfg.intakeProjectGid;
         status.intakeProjectName = settings.Intake_Project_Name__c;
         status.syncEnabled = cfg.syncEnabled;
+        status.subtasksEnabled = cfg.syncSubtasks;
         status.lastPoll = cfg.lastPolledAt == null ? null : cfg.lastPolledAt.format();
         status.pollingIntervals = POLLING_INTERVALS;
         List<Integer> minutes = pollingMinutes();
@@ -230,6 +231,16 @@ public with sharing class AsanaSetupController {
         requireEdit();
         Asana_Integration_Settings__c settings = orgDefaults();
         settings.Sync_Enabled__c = enabled == true;
+        save(settings);
+        return getStatus();
+    }
+
+    /** Subtask sync (Sync_Subtasks__c): first-level Asana subtasks <-> Copado user story tasks. */
+    @AuraEnabled
+    public static SetupStatus setSubtaskSync(Boolean enabled) {
+        requireEdit();
+        Asana_Integration_Settings__c settings = orgDefaults();
+        settings.Sync_Subtasks__c = enabled == true;
         save(settings);
         return getStatus();
     }
@@ -596,6 +607,8 @@ public with sharing class AsanaSetupController {
         public String intakeProjectName;
         @AuraEnabled
         public Boolean syncEnabled = false;
+        @AuraEnabled
+        public Boolean subtasksEnabled = false;
         @AuraEnabled
         public String lastPoll;
         @AuraEnabled

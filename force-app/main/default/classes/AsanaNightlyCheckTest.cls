@@ -155,4 +155,79 @@ private class AsanaNightlyCheckTest {
         Assert.areEqual(1, rows.size(), 'one summary per run');
         return rows[0];
     }
+
+    @IsTest
+    static void reconcilesSubtasksOfTasksThatHaveThem() {
+        AsanaSyncConfig cfg = AsanaTestFactory.config();
+        cfg.syncSubtasks = true;
+        Id projectId = [SELECT Id FROM copado__Project__c].Id;
+        copado__User_Story__c story = AsanaTestFactory.insertStory(
+            projectId,
+            AsanaTestFactory.TASK_GID,
+            AsanaTestFactory.statusValues(1)[0]
+        );
+        copado__User_Story__c quiet = AsanaTestFactory.insertStory(
+            projectId,
+            '4000000000000002',
+            AsanaTestFactory.statusValues(1)[0]
+        );
+        copado__User_Story_Task__c orphan = AsanaTestFactory.insertTask(
+            quiet.Id,
+            'Deleted in Asana',
+            'In Progress',
+            '6000000000000002'
+        );
+        Map<String, Object> withSubtasks = AsanaTestFactory.taskNode(AsanaTestFactory.TASK_GID, TODO, false);
+        withSubtasks.put('num_subtasks', 1);
+        AsanaTestFactory.AsanaMock mock = new AsanaTestFactory.AsanaMock()
+            .reply(
+                'GET',
+                TASKS_OF_PROJECT,
+                200,
+                AsanaTestFactory.page(
+                    new List<Object>{
+                        withSubtasks,
+                        AsanaTestFactory.taskNode('4000000000000002', TODO, false),
+                        AsanaTestFactory.taskNode('4000000000000003', TODO, false)
+                    },
+                    null
+                )
+            )
+            .reply(
+                'GET',
+                '^/tasks/' + AsanaTestFactory.TASK_GID + '/subtasks',
+                200,
+                AsanaTestFactory.page(
+                    new List<Object>{
+                        AsanaTestFactory.subtaskNode(AsanaTestFactory.SUBTASK_GID, 'Write tests', false)
+                    },
+                    null
+                )
+            )
+            .reply('GET', '^/tasks/4000000000000002/subtasks', 200, AsanaTestFactory.page(new List<Object>(), null));
+        Test.setMock(HttpCalloutMock.class, mock);
+
+        Test.startTest();
+        new AsanaNightlyCheck().execute(null);
+        Test.stopTest();
+
+        Assert.areEqual(2, mock.sent('GET', '/subtasks').size(), 'tasks with subtasks, and stories with Copado tasks');
+        Assert.areEqual(
+            story.Id,
+            [
+                SELECT copado__User_Story__c
+                FROM copado__User_Story_Task__c
+                WHERE Asana_Task_Gid__c = :AsanaTestFactory.SUBTASK_GID
+            ]
+            .copado__User_Story__c
+        );
+        Assert.isNull(
+            [SELECT Asana_Task_Gid__c FROM copado__User_Story_Task__c WHERE Id = :orphan.Id].Asana_Task_Gid__c
+        );
+        String summary = '';
+        for (Asana_Sync_Log__c log : [SELECT Message__c FROM Asana_Sync_Log__c]) {
+            summary = log.Message__c.startsWith('Nightly check:') ? log.Message__c : summary;
+        }
+        Assert.isTrue(summary.contains('2 Copado task(s) synced with Asana subtasks'), summary);
+    }
 }

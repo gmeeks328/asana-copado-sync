@@ -6,7 +6,9 @@
  *  - The task has not changed, but a two-way field differs: Copado's value is newer and never
  *    reached Asana, so it is queued in the Asana outbox (AsanaTaskSync.copadoAhead).
  * Linked stories whose task is no longer in their project (deleted, or moved out) are reported,
- * never changed. Sync log rows older than the retention period are deleted. Each repair is
+ * never changed. With subtask sync on, the subtasks of every task that has subtasks, or whose
+ * story has Copado tasks, are reconciled too (AsanaSubtaskSync), which also catches what the
+ * poll's events feed missed. Sync log rows older than the retention period are deleted. Each repair is
  * logged with Direction "Nightly", and the run ends with one summary row.
  *
  * One page of 50 tasks per job, chained. Schedule with AsanaSetup.scheduleNightlyCheck().
@@ -25,6 +27,7 @@ public without sharing class AsanaNightlyCheck implements Queueable, Database.Al
     private Integer checked = 0;
     private Integer fromAsana = 0;
     private Integer toAsana = 0;
+    private Integer subtaskChanges = 0;
     private List<String> notFound = new List<String>();
     private List<String> failedProjects = new List<String>();
 
@@ -34,7 +37,7 @@ public without sharing class AsanaNightlyCheck implements Queueable, Database.Al
             return;
         }
         if (projectIndex < cfg.projects.size()) {
-            checkPage(cfg.projects[projectIndex]);
+            checkPage(cfg.projects[projectIndex], cfg.syncSubtasks);
         }
         Boolean finished = projectIndex >= cfg.projects.size();
         if (finished) {
@@ -55,7 +58,7 @@ public without sharing class AsanaNightlyCheck implements Queueable, Database.Al
         }
     }
 
-    private void checkPage(AsanaSyncConfig.ProjectMapping project) {
+    private void checkPage(AsanaSyncConfig.ProjectMapping project, Boolean withSubtasks) {
         Boolean projectDone;
         try {
             AsanaClient.ListPage page = new AsanaClient()
@@ -75,6 +78,10 @@ public without sharing class AsanaNightlyCheck implements Queueable, Database.Al
                 seenGids.add(task.gid);
             }
             checked += tasks.size();
+            // Every callout before any DML: read the subtask lists now, apply them after the tasks.
+            Map<String, List<AsanaSubtaskSync.Subtask>> subtasks = withSubtasks
+                ? readSubtasks(tasks)
+                : new Map<String, List<AsanaSubtaskSync.Subtask>>();
 
             AsanaTaskSync sync = new AsanaTaskSync(AsanaSyncLogger.NIGHTLY);
             AsanaTaskSync.Result result = sync.apply(tasks, project.projectGid);
@@ -83,6 +90,16 @@ public without sharing class AsanaNightlyCheck implements Queueable, Database.Al
             Map<Id, Set<String>> ahead = sync.copadoAhead(tasks, project.projectGid);
             AsanaOutbox.record(ahead);
             toAsana += ahead.size();
+            if (!subtasks.isEmpty()) {
+                AsanaSubtaskSync.Result subtaskResult = new AsanaSubtaskSync(AsanaSyncLogger.NIGHTLY)
+                    .reconcile(subtasks);
+                AsanaOutbox.record(subtaskResult.outbound);
+                subtaskChanges +=
+                    subtaskResult.created +
+                    subtaskResult.updated +
+                    subtaskResult.unlinked +
+                    subtaskResult.outbound.size();
+            }
 
             offset = page.nextOffset;
             projectDone = offset == null;
@@ -108,6 +125,33 @@ public without sharing class AsanaNightlyCheck implements Queueable, Database.Al
             offset = null;
             seenGids.clear();
         }
+    }
+
+    /** Subtask lists of the page's top-level tasks that have subtasks, or whose story has Copado tasks. */
+    private static Map<String, List<AsanaSubtaskSync.Subtask>> readSubtasks(List<AsanaTask> tasks) {
+        Set<String> parents = new Set<String>();
+        Set<String> topLevel = new Set<String>();
+        for (AsanaTask task : tasks) {
+            if (task.parentGid == null && task.resourceSubtype != 'section') {
+                topLevel.add(task.gid);
+                if (task.numSubtasks != null && task.numSubtasks > 0) {
+                    parents.add(task.gid);
+                }
+            }
+        }
+        for (copado__User_Story_Task__c task : [
+            SELECT copado__User_Story__r.Asana_Task_Gid__c
+            FROM copado__User_Story_Task__c
+            WHERE copado__User_Story__r.Asana_Task_Gid__c IN :topLevel
+        ]) {
+            parents.add(task.copado__User_Story__r.Asana_Task_Gid__c);
+        }
+        Map<String, List<AsanaSubtaskSync.Subtask>> result = new Map<String, List<AsanaSubtaskSync.Subtask>>();
+        AsanaClient client = new AsanaClient();
+        for (String parentGid : parents) {
+            result.put(parentGid, AsanaSubtaskSync.read(client, parentGid));
+        }
+        return result;
     }
 
     /** Linked stories of the project whose task was not among its tasks. */
@@ -141,7 +185,8 @@ public without sharing class AsanaNightlyCheck implements Queueable, Database.Al
             fromAsana +
             ' story(ies) updated, created or linked from Asana, ' +
             toAsana +
-            ' queued to send to Asana.';
+            ' queued to send to Asana.' +
+            (subtaskChanges > 0 ? ' ' + subtaskChanges + ' Copado task(s) synced with Asana subtasks.' : '');
         if (!notFound.isEmpty()) {
             List<String> listed = new List<String>();
             for (Integer i = 0; i < Math.min(notFound.size(), MAX_LISTED); i++) {

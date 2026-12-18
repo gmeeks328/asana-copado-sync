@@ -32,6 +32,15 @@ story in its attachments.
   the sync changes it only when someone changes the task's status in Asana.
 - **Edits:** title, description, developer and other mapped fields reach Asana.
 
+## Subtasks and Copado tasks
+
+If your admin switched subtasks on, the subtasks of a story's Asana task and the story's Copado
+**user story tasks** stay in step: name ↔ Subject, description ↔ Comments, and completed ↔ Status.
+Add a subtask in Asana, or a task on the story in Copado, and it appears on the other side. Copado's
+finer statuses (*In Progress*, *Waiting on someone else*, *Deferred*) are kept while the subtask is
+open. Deleting a subtask in Asana keeps the Copado task, which is then no longer linked. Only
+first-level subtasks sync, not subtasks of subtasks.
+
 ## The Asana panel on a user story
 
 The **Asana** panel on the user story page shows:

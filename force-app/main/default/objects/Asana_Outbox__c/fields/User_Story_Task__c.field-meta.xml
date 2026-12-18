@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>User_Story_Task__c</fullName>
+    <deleteConstraint>SetNull</deleteConstraint>
+    <description>The user story task whose changes are waiting to be sent to its Asana subtask.</description>
+    <label>User Story Task</label>
+    <referenceTo>copado__User_Story_Task__c</referenceTo>
+    <relationshipLabel>Asana Outbox</relationshipLabel>
+    <relationshipName>Asana_Outbox</relationshipName>
+    <required>false</required>
+    <type>Lookup</type>
+</CustomField>

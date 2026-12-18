@@ -127,6 +127,8 @@ public inherited sharing class AsanaSyncConfig {
     }
 
     public Boolean syncEnabled = false;
+    /** First-level Asana subtasks <-> Copado user story tasks (AsanaSubtaskSync). */
+    public Boolean syncSubtasks = false;
     public String workspaceGid;
     public String intakeProjectGid;
     /** The intake project's own "Copado Story" field, emptied when a task leaves the project. */
@@ -166,6 +168,7 @@ public inherited sharing class AsanaSyncConfig {
         AsanaSyncConfig cfg = new AsanaSyncConfig();
         Asana_Integration_Settings__c settings = Asana_Integration_Settings__c.getOrgDefaults();
         cfg.syncEnabled = settings.Sync_Enabled__c == true;
+        cfg.syncSubtasks = settings.Sync_Subtasks__c == true;
         cfg.workspaceGid = blankToNull(settings.Workspace_Gid__c);
         cfg.intakeProjectGid = blankToNull(settings.Intake_Project_Gid__c);
         cfg.intakeStoryFieldGid = blankToNull(settings.Intake_Story_Field_Gid__c);

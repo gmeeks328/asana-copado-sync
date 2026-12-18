@@ -12,6 +12,9 @@ takes clicks, not a command line.
   **Copado Story** field (story number and status) and a link back to the story.
 - **Stories that start in Copado:** "Send to Asana" works with Asana's own Salesforce rule. The
   sync adopts the task the rule creates, with no duplicates.
+- **Subtasks ↔ Copado user story tasks** (optional): first-level subtasks and the stories' Copado
+  tasks sync both ways, including new ones on either side. Changes are found through the Asana
+  Events API, and the nightly check repairs anything missed.
 - **On every user story:** an **Asana** panel shows the linked task, the sync state and the
   history, with **Sync now** and **Send to Asana** buttons.
 
@@ -69,9 +72,9 @@ nothing else depends on them being redeployed.
 
 ## Status
 
-Phase 1 (tasks ↔ user stories, the setup tab, the story panel and the docs) is built and its tests
-pass. End-to-end checks in a sandbox are under way. Next:
+Phase 1 (tasks ↔ user stories, the setup tab, the story panel and the docs) and Phase 2 (subtasks ↔
+user story tasks) are built, their tests pass, and both have been checked end to end in a sandbox.
+Next:
 
-1. Subtasks ↔ user story tasks, using the Asana Events API.
-2. Sprints, epics and releases.
-3. Packaging (managed 2GP) for customer installs.
+1. Sprints, epics and releases.
+2. Packaging (managed 2GP) for customer installs.

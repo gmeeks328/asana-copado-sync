@@ -52,7 +52,9 @@ every step in order. Each step has its own button or picker, so you never leave 
 6. **Poll Asana on a schedule.** Every 15 minutes is a good default. Polling runs as you.
 7. **Schedule the nightly check.** It repairs anything the regular sync missed, in both directions.
 8. **Turn the sync on.** Then choose **Run a sync now** for the first import. It reads every task in
-   the mapped projects; **Show recent activity** shows what it did.
+   the mapped projects; **Show recent activity** shows what it did. Below **Sync enabled**,
+   **Subtasks ↔ Copado tasks** (off by default) also syncs Asana subtasks with the stories' Copado
+   tasks: see *Subtasks* in the [admin guide](ADMIN-GUIDE.md#subtasks).
 9. *(Optional, recommended)* **Give Copado users Asana User.** Search for users and select them. Their
    changes then reach Asana within seconds instead of at the next poll, and they get the Asana panel
    on user stories.

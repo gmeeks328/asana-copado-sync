@@ -15,6 +15,7 @@ import setIntakeProject from '@salesforce/apex/AsanaSetupController.setIntakePro
 import searchUsers from '@salesforce/apex/AsanaSetupController.searchUsers';
 import grantUserAccess from '@salesforce/apex/AsanaSetupController.grantUserAccess';
 import setSyncEnabled from '@salesforce/apex/AsanaSetupController.setSyncEnabled';
+import setSubtaskSync from '@salesforce/apex/AsanaSetupController.setSubtaskSync';
 import setPolling from '@salesforce/apex/AsanaSetupController.setPolling';
 import setNightlyCheck from '@salesforce/apex/AsanaSetupController.setNightlyCheck';
 import runPollNow from '@salesforce/apex/AsanaSetupController.runPollNow';
@@ -247,6 +248,10 @@ export default class AsanaGetStarted extends LightningElement {
         return !!(this.status && this.status.syncEnabled);
     }
 
+    get subtasksEnabled() {
+        return !!(this.status && this.status.subtasksEnabled);
+    }
+
     get runDisabled() {
         return this.disabled || !this.syncEnabled;
     }
@@ -420,6 +425,14 @@ export default class AsanaGetStarted extends LightningElement {
         await this.run(async () => {
             this.apply(await setSyncEnabled({ enabled }));
             return enabled ? 'Sync is on.' : 'Sync is off.';
+        });
+    }
+
+    async handleSubtaskToggle(event) {
+        const enabled = event.target.checked;
+        await this.run(async () => {
+            this.apply(await setSubtaskSync({ enabled }));
+            return enabled ? 'Subtasks now sync with Copado tasks.' : 'Subtasks no longer sync.';
         });
     }
 

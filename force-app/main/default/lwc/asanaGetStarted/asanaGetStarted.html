@@ -210,6 +210,17 @@
                                                         onchange={handleSyncToggle}
                                                         class="sync-toggle"
                                                     ></lightning-input>
+                                                    <lightning-input
+                                                        type="toggle"
+                                                        label="Subtasks ↔ Copado tasks"
+                                                        message-toggle-active="On"
+                                                        message-toggle-inactive="Off"
+                                                        checked={subtasksEnabled}
+                                                        disabled={disabled}
+                                                        onchange={handleSubtaskToggle}
+                                                        class="subtask-toggle slds-m-top_x-small"
+                                                        field-level-help="First-level Asana subtasks of a linked story's task sync with the story's Copado user story tasks: name ↔ Subject, description ↔ Comments, completed ↔ Status. Subtasks deleted in Asana leave the Copado task in place, unlinked."
+                                                    ></lightning-input>
                                                 </div>
                                             </template>
 
