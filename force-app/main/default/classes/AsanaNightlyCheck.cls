@@ -8,7 +8,11 @@
  * Linked stories whose task is no longer in their project (deleted, or moved out) are reported,
  * never changed. With subtask sync on, the subtasks of every task that has subtasks, or whose
  * story has Copado tasks, are reconciled too (AsanaSubtaskSync), which also catches what the
- * poll's events feed missed. Sync log rows older than the retention period are deleted. Each repair is
+ * poll's events feed missed. With single-select fields mapped to Copado sprints or releases
+ * (AsanaPlanning), a first job matches the fields' options with the records of mapped Copado
+ * projects: an option renamed in Asana renames its records (renaming an option does not change any
+ * task, so only this check sees it), and records without an option take the option of their name,
+ * or are queued to get one. Sync log rows older than the retention period are deleted. Each repair is
  * logged with Direction "Nightly", and the run ends with one summary row.
  *
  * One page of 50 tasks per job, chained. Schedule with AsanaSetup.scheduleNightlyCheck().
@@ -28,6 +32,9 @@ public without sharing class AsanaNightlyCheck implements Queueable, Database.Al
     private Integer fromAsana = 0;
     private Integer toAsana = 0;
     private Integer subtaskChanges = 0;
+    @TestVisible
+    private Boolean planningChecked = false;
+    private Integer planningChanges = 0;
     private List<String> notFound = new List<String>();
     private List<String> failedProjects = new List<String>();
 
@@ -35,6 +42,18 @@ public without sharing class AsanaNightlyCheck implements Queueable, Database.Al
         AsanaSyncConfig cfg = AsanaSyncConfig.get();
         if (!cfg.syncEnabled) {
             return;
+        }
+        if (!planningChecked) {
+            planningChecked = true;
+            if (!AsanaPlanning.mappings(cfg).isEmpty()) {
+                // A job of its own: its DML would forbid the task page's callouts.
+                checkPlanning(cfg);
+                AsanaSyncLogger.flush();
+                if (!Test.isRunningTest()) {
+                    System.enqueueJob(this);
+                }
+                return;
+            }
         }
         if (projectIndex < cfg.projects.size()) {
             checkPage(cfg.projects[projectIndex], cfg.syncSubtasks);
@@ -127,6 +146,110 @@ public without sharing class AsanaNightlyCheck implements Queueable, Database.Al
         }
     }
 
+    /**
+     * Matches each planning field's options with the sprints or releases of mapped Copado projects:
+     * renames records after their option, links unlinked records to the option of their name, and
+     * queues the rest to get an option. Reads every field first, then saves.
+     */
+    private void checkPlanning(AsanaSyncConfig cfg) {
+        Map<String, Schema.SObjectField> storyFields = Schema.SObjectType.copado__User_Story__c.fields.getMap();
+        AsanaPlanning.Options options = new AsanaPlanning.Options(new AsanaClient());
+        List<AsanaSyncConfig.FieldMapping> readMappings = new List<AsanaSyncConfig.FieldMapping>();
+        List<List<Map<String, Object>>> readOptions = new List<List<Map<String, Object>>>();
+        for (AsanaSyncConfig.FieldMapping m : AsanaPlanning.mappings(cfg)) {
+            try {
+                readOptions.add(options.all(m.customFieldGid));
+                readMappings.add(m);
+            } catch (Exception e) {
+                AsanaSyncLogger.log(
+                    AsanaSyncLogger.NIGHTLY,
+                    AsanaSyncLogger.ERROR,
+                    null,
+                    null,
+                    'Nightly check could not read the options of ' +
+                        m.label() +
+                        '; checked again next night: ' +
+                        e.getMessage()
+                );
+            }
+        }
+        Set<String> projectNames = new Set<String>();
+        for (AsanaSyncConfig.ProjectMapping p : cfg.projects) {
+            if (String.isNotBlank(p.copadoProjectName)) {
+                projectNames.add(p.copadoProjectName);
+            }
+        }
+        List<SObject> updates = new List<SObject>();
+        List<String> messages = new List<String>();
+        Map<Id, Set<String>> queue = new Map<Id, Set<String>>();
+        for (Integer f = 0; f < readMappings.size(); f++) {
+            AsanaSyncConfig.FieldMapping m = readMappings[f];
+            String target = AsanaPlanning.targetOf(storyFields.get(m.copadoField.toLowerCase()).getDescribe());
+            String noun = AsanaPlanning.noun(target);
+            Map<String, Map<String, Object>> byGid = new Map<String, Map<String, Object>>();
+            Map<String, Map<String, Object>> byName = new Map<String, Map<String, Object>>();
+            for (Map<String, Object> option : readOptions[f]) {
+                byGid.put((String) option.get('gid'), option);
+                if (option.get('name') != null) {
+                    byName.put(((String) option.get('name')).toLowerCase(), option);
+                }
+            }
+            List<SObject> records = Database.query(
+                'SELECT Id, Name, Asana_Option_Gid__c FROM ' +
+                    String.escapeSingleQuotes(target) +
+                    ' WHERE copado__Project__r.Name IN :projectNames ORDER BY CreatedDate LIMIT 2000'
+            );
+            Set<Id> ids = new Map<Id, SObject>(records).keySet();
+            Map<Id, Set<String>> waiting = AsanaOutbox.waitingFields(ids);
+            for (SObject record : records) {
+                String gid = (String) record.get('Asana_Option_Gid__c');
+                String name = (String) record.get('Name');
+                Map<String, Object> option = gid == null ? byName.get(name.toLowerCase()) : byGid.get(gid);
+                if (gid != null && option != null && m.isInbound() && !waiting.containsKey(record.Id)) {
+                    String optionName = ((String) option.get('name')).abbreviate(80);
+                    if (!optionName.equals(name)) {
+                        record.put('Name', optionName);
+                        record.put('Asana_Last_Synced__c', Datetime.now());
+                        updates.add(record);
+                        messages.add(
+                            'Renamed Copado ' + noun + ' "' + name + '" after its Asana option "' + optionName + '".'
+                        );
+                    }
+                } else if (gid == null && option != null) {
+                    record.put('Asana_Option_Gid__c', option.get('gid'));
+                    record.put('Asana_Last_Synced__c', Datetime.now());
+                    updates.add(record);
+                    messages.add('Linked Copado ' + noun + ' "' + name + '" to the Asana option of the same name.');
+                } else if (gid == null && m.isOutbound()) {
+                    queue.put(record.Id, new Set<String>{ AsanaPlanning.CREATE });
+                }
+            }
+        }
+        if (!updates.isEmpty()) {
+            AsanaSyncContext.inboundInProgress = true; // not changes to send back to Asana
+            try {
+                Database.SaveResult[] results = Database.update(updates, false);
+                for (Integer i = 0; i < results.size(); i++) {
+                    Boolean ok = results[i].isSuccess();
+                    planningChanges += ok ? 1 : 0;
+                    AsanaSyncLogger.log(
+                        AsanaSyncLogger.NIGHTLY,
+                        ok ? AsanaSyncLogger.SUCCESS : AsanaSyncLogger.ERROR,
+                        (String) updates[i].get('Asana_Option_Gid__c'),
+                        updates[i].Id,
+                        ok ? messages[i] : messages[i] + ' Not saved: ' + results[i].getErrors()[0].getMessage()
+                    );
+                }
+            } finally {
+                AsanaSyncContext.inboundInProgress = false;
+            }
+        }
+        if (!queue.isEmpty()) {
+            AsanaOutbox.record(queue);
+            planningChanges += queue.size();
+        }
+    }
+
     /** Subtask lists of the page's top-level tasks that have subtasks, or whose story has Copado tasks. */
     private static Map<String, List<AsanaSubtaskSync.Subtask>> readSubtasks(List<AsanaTask> tasks) {
         Set<String> parents = new Set<String>();
@@ -186,7 +309,10 @@ public without sharing class AsanaNightlyCheck implements Queueable, Database.Al
             ' story(ies) updated, created or linked from Asana, ' +
             toAsana +
             ' queued to send to Asana.' +
-            (subtaskChanges > 0 ? ' ' + subtaskChanges + ' Copado task(s) synced with Asana subtasks.' : '');
+            (subtaskChanges > 0 ? ' ' + subtaskChanges + ' Copado task(s) synced with Asana subtasks.' : '') +
+            (planningChanges > 0
+                ? ' ' + planningChanges + ' Copado sprint(s) or release(s) synced with Asana options.'
+                : '');
         if (!notFound.isEmpty()) {
             List<String> listed = new List<String>();
             for (Integer i = 0; i < Math.min(notFound.size(), MAX_LISTED); i++) {

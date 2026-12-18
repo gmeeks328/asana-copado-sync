@@ -29,7 +29,9 @@ nightly check: re-reads every task, repairs drift in both directions, clears old
   default; *Log Retention Days* in Asana Integration Settings).
 
 With **Subtasks ↔ Copado tasks** switched on, each linked story's first-level Asana subtasks also
-sync with its Copado user story tasks: see [Subtasks](#subtasks).
+sync with its Copado user story tasks: see [Subtasks](#subtasks). Single-select fields mapped to
+**Sprint** or **Release** keep Copado's sprints and releases in step with their options: see
+[Sprints and releases](#sprints-and-releases).
 
 Polling and the nightly check run as the admin who scheduled them. If that user is deactivated, the
 jobs stop: schedule them again from the tab as another admin.
@@ -80,7 +82,8 @@ The Copado field list only offers fields that can hold the Asana value. Notes:
 - **Assignee** maps to a user lookup (Developer by default). People are matched by email address,
   so a Copado user and their Asana account must share an email.
 - **Custom fields** of type text, number, single-select, multi-select, date and people can be
-  mapped. Single-select options are matched by name to picklist values.
+  mapped. Single-select options are matched by name to picklist values. A single-select field can
+  also map to the story's **Sprint** or **Release**: see [Sprints and releases](#sprints-and-releases).
 - **Status** is mapped once, as a field mapping; its values come from the project's status table.
 
 ### Saving
@@ -138,6 +141,44 @@ that story's Copado **user story tasks**:
 - Every action is logged on the Copado task (**Asana Sync Logs** related list) and in **Show recent
   activity**. Turning subtasks off stops all of it; queued subtask changes are dropped.
 
+## Sprints and releases
+
+Copado plans work in sprints and releases. In Asana, give the project a single-select field for each
+(for example **Sprint** and **Release**), then in **Mappings** → **Fields** map the field to the
+story's *Sprint* or *Release*. The Copado field list marks them *each option is a Copado sprint*
+(or *release*). From then on, every option of the field stands for one Copado record in the story's
+Copado project:
+
+- **Picking an option** on a task sets the story's Sprint (or Release) at the next poll. The record is
+  the one linked to that option in the story's Copado project; else a record there with the same name
+  (case ignored), which is now linked; else a new record with the option's name. Clearing the field
+  clears the story's lookup.
+- **A new Copado sprint or release** in a Copado project mapped to Asana adds an option to the field
+  within seconds (for users with Asana User), or at the next poll. If the field already has an option
+  of that name, even a disabled one, the record takes it (and enables it) instead.
+- **Setting a story's Sprint or Release** in Copado sets the task's field. A record that has no option
+  yet gets one first.
+- **Renaming** a record in Copado renames its option. Renaming an option in Asana renames its records
+  at the **nightly check**: Asana does not mark tasks as changed when an option is renamed, so the poll
+  cannot see it.
+- **Only names travel.** Dates, status, version, release links and capacity stay Copado's. Removing or
+  disabling an option in Asana never deletes a Copado record.
+- The nightly check also links records to options of the same name and queues records that have no
+  option yet, so sprints that existed before the mapping appear in Asana after one night.
+
+Things to know:
+
+- **One option per name.** Asana refuses two options with the same name in one field. Two Copado
+  projects whose Asana projects share one field (a field from the workspace library) share its
+  options: a "Sprint 1" in each project stands behind the same option, and renaming it renames both.
+  Use a field that belongs to the one project (create it from the project, not the library) to keep
+  them apart.
+- **Renaming to a taken name** is refused by Asana. The log says so, and the rename is not retried
+  until the record changes again.
+- A story without a Copado project cannot get a sprint from Asana; the log notes it.
+- Sprint and release actions are logged in **Show recent activity**; their log rows name the record
+  rather than a story.
+
 ## Sending stories to Asana (intake)
 
 Stories usually start in Asana. To let Copado users create the Asana task for a story that started in
@@ -193,6 +234,8 @@ The Asana panel offers **Send to Asana** only when an intake project is chosen a
   one is changed. If both are right, the token was cut short, revoked, or its Asana user
   deactivated: create a new token and save it again in step 2.
 - **"We couldn't access the credential"**: the running user lacks Asana Sync Admin or Asana User.
+- **A sprint renamed in Asana kept its old name in Copado:** the nightly check applies option
+  renames. Run it from the tab, or wait for the night.
 - **A subtask edit did not reach Copado:** check that **Subtasks ↔ Copado tasks** is on and the
   story is linked. If the log says the change feed *was restarted*, the nightly check applies edits
   from the gap.

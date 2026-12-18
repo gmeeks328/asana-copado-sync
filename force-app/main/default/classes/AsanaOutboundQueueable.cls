@@ -4,7 +4,9 @@
  * writes the story number and status into the project's "Copado Story" field, rows marked ATTACH
  * add a link to the story as a task attachment (once), and rows marked ROUTE move a task from the
  * intake project to the project mapped to the story's Copado project. Rows for Copado user story
- * tasks (subtask sync) create or update the task's Asana subtask (SubtaskSender).
+ * tasks (subtask sync) create or update the task's Asana subtask (SubtaskSender). Rows for Copado
+ * sprints and releases add or rename their option of the mapped single-select field
+ * (PlanningSender).
  *
  * Runs as whoever started it: the editing user (with the Asana_Send permission) or the admin whose
  * poll drains the outbox. Failures are handed back to the outbox, which retries them with backoff.
@@ -34,9 +36,16 @@ public without sharing class AsanaOutboundQueueable implements Queueable, Databa
         }
         Set<Id> storyIds = new Set<Id>();
         Set<Id> taskIds = new Set<Id>();
+        Map<String, Set<Id>> planningIds = new Map<String, Set<Id>>();
         for (Id recordId : batch.keySet()) {
+            String target = planningTarget(recordId);
             if (isTask(recordId)) {
                 taskIds.add(recordId);
+            } else if (target != null) {
+                if (!planningIds.containsKey(target)) {
+                    planningIds.put(target, new Set<Id>());
+                }
+                planningIds.get(target).add(recordId);
             } else {
                 storyIds.add(recordId);
             }
@@ -45,9 +54,16 @@ public without sharing class AsanaOutboundQueueable implements Queueable, Databa
         Map<Id, copado__User_Story_Task__c> tasks = cfg.syncSubtasks
             ? loadTasks(taskIds)
             : new Map<Id, copado__User_Story_Task__c>();
+        Map<Id, SObject> planningRecords = new Map<Id, SObject>();
+        for (String target : planningIds.keySet()) {
+            planningRecords.putAll(AsanaPlanning.load(target, planningIds.get(target)));
+        }
         AsanaClient client = new AsanaClient();
+        AsanaPlanning.Options options = new AsanaPlanning.Options(client);
         Sender sender = new Sender(cfg, client, stories.values(), batch);
+        sender.planningOptions = options;
         SubtaskSender subtaskSender = new SubtaskSender(client);
+        PlanningSender planningSender = new PlanningSender(cfg, options);
         List<copado__User_Story_Task__c> syncedTasks = new List<copado__User_Story_Task__c>();
 
         List<Asana_Outbox__c> attempted = new List<Asana_Outbox__c>();
@@ -82,6 +98,41 @@ public without sharing class AsanaOutboundQueueable implements Queueable, Databa
                     );
                 } catch (Exception e) {
                     failed(e, task.Id, task.Asana_Task_Gid__c, 'Asana subtask', 'task', errors, rejected);
+                }
+                continue;
+            }
+            if (planningTarget(storyId) != null) {
+                SObject record = planningRecords.get(storyId);
+                if (record == null) {
+                    attempted.add(row); // deleted
+                    continue;
+                }
+                if (Limits.getCallouts() + CALLOUTS_PER_STORY > Limits.getLimitCallouts()) {
+                    break;
+                }
+                attempted.add(row);
+                String what = AsanaPlanning.noun(planningTarget(storyId));
+                try {
+                    String message = planningSender.send(record, batch.get(storyId));
+                    if (message != null) {
+                        AsanaSyncLogger.log(
+                            AsanaSyncLogger.OUTBOUND,
+                            AsanaSyncLogger.SUCCESS,
+                            (String) record.get('Asana_Option_Gid__c'),
+                            record.Id,
+                            message
+                        );
+                    }
+                } catch (Exception e) {
+                    failed(
+                        e,
+                        record.Id,
+                        (String) record.get('Asana_Option_Gid__c'),
+                        'Asana option for ' + what + ' "' + record.get('Name') + '"',
+                        what,
+                        errors,
+                        rejected
+                    );
                 }
                 continue;
             }
@@ -122,11 +173,20 @@ public without sharing class AsanaOutboundQueueable implements Queueable, Databa
 
         // DML only after every callout is done.
         List<Database.SaveResult> taskResults = new List<Database.SaveResult>();
-        if (!synced.isEmpty() || !syncedTasks.isEmpty()) {
+        Map<Id, SObject> linkedRecords = new Map<Id, SObject>();
+        for (SObject record : sender.linkedRecords) {
+            linkedRecords.put(record.Id, record);
+        }
+        for (SObject record : planningSender.linkedRecords) {
+            linkedRecords.put(record.Id, record);
+        }
+        if (!synced.isEmpty() || !syncedTasks.isEmpty() || !linkedRecords.isEmpty()) {
             AsanaSyncContext.outboundInProgress = true;
             try {
                 Database.update(synced, false);
                 taskResults = Database.update(syncedTasks, false);
+                // Sprints and releases that got (or were linked to) an Asana option in this run.
+                Database.update(linkedRecords.values(), false);
             } finally {
                 AsanaSyncContext.outboundInProgress = false;
             }
@@ -152,6 +212,12 @@ public without sharing class AsanaOutboundQueueable implements Queueable, Databa
 
     private static Boolean isTask(Id recordId) {
         return recordId.getSObjectType() == copado__User_Story_Task__c.SObjectType;
+    }
+
+    /** 'copado__sprint__c' or 'copado__release__c' for a sprint or release, else null. */
+    private static String planningTarget(Id recordId) {
+        String name = String.valueOf(recordId.getSObjectType()).toLowerCase();
+        return AsanaPlanning.TARGETS.contains(name) ? name : null;
     }
 
     /** Logs a failed send and hands it to the outbox: retried with backoff, or parked if permanent. */
@@ -267,6 +333,57 @@ public without sharing class AsanaOutboundQueueable implements Queueable, Databa
         }
     }
 
+    /**
+     * Sends a Copado sprint or release to its option of the mapped single-select field: a record
+     * with no option takes the option of the same name, or a new one; a renamed record renames its
+     * option. Only records in Copado projects mapped to an Asana project are sent.
+     */
+    public class PlanningSender {
+        private final AsanaSyncConfig cfg;
+        private final AsanaPlanning.Options options;
+        /** Records that got (or were linked to) an option, saved after the callouts. */
+        public final List<SObject> linkedRecords = new List<SObject>();
+
+        public PlanningSender(AsanaSyncConfig cfg, AsanaPlanning.Options options) {
+            this.cfg = cfg;
+            this.options = options;
+        }
+
+        /** Returns the log message, or null when there is nothing to log. */
+        public String send(SObject record, Set<String> changes) {
+            String target = String.valueOf(record.getSObjectType()).toLowerCase();
+            String what = AsanaPlanning.noun(target) + ' "' + record.get('Name') + '"';
+            AsanaSyncConfig.FieldMapping m = AsanaPlanning.mappingFor(cfg, target);
+            SObject project = record.getSObject('copado__Project__r');
+            String projectName = project == null ? null : (String) project.get('Name');
+            if (m == null || !m.isOutbound()) {
+                return null; // the mapping was removed or made Asana -> Copado only
+            }
+            if (projectName == null || cfg.projectForCopado(projectName) == null) {
+                return 'Copado ' + what + ' is not in a Copado project mapped to Asana; not sent.';
+            }
+            String name = (String) record.get('Name');
+            String gid = (String) record.get('Asana_Option_Gid__c');
+            if (gid != null && options.rename(m.customFieldGid, gid, name)) {
+                SObject done = AsanaPlanning.newRecord(target);
+                done.Id = record.Id;
+                done.put('Asana_Last_Synced__c', Datetime.now());
+                linkedRecords.add(done);
+                return changes.contains('Name')
+                    ? 'Renamed the Asana option of Copado ' + what + '.'
+                    : 'Copado ' + what + ' already has its Asana option.';
+            }
+            String optionGid = options.ensure(m.customFieldGid, name);
+            SObject done = AsanaPlanning.newRecord(target);
+            done.Id = record.Id;
+            done.put('Asana_Option_Gid__c', optionGid);
+            done.put('Asana_Last_Synced__c', Datetime.now());
+            linkedRecords.add(done);
+            record.put('Asana_Option_Gid__c', optionGid);
+            return 'Copado ' + what + ' now has its option in ' + m.label() + '.';
+        }
+    }
+
     public class Sent {
         public copado__User_Story_Task__c record;
         public String message;
@@ -298,6 +415,12 @@ public without sharing class AsanaOutboundQueueable implements Queueable, Databa
         private final Map<String, String> userGids = new Map<String, String>();
         /** custom field gid -> lower-case option name -> option gid */
         private final Map<String, Map<String, String>> options = new Map<String, Map<String, String>>();
+        /** Options of Sprint and Release fields (AsanaPlanning), shared with PlanningSender. */
+        public AsanaPlanning.Options planningOptions;
+        /** Sprints and releases the run's stories point at, by id. */
+        private final Map<Id, SObject> planningRecords = new Map<Id, SObject>();
+        /** Sprints and releases that got (or were linked to) an option, saved after the callouts. */
+        public final List<SObject> linkedRecords = new List<SObject>();
 
         public Sender(
             AsanaSyncConfig cfg,
@@ -308,17 +431,31 @@ public without sharing class AsanaOutboundQueueable implements Queueable, Databa
             this.cfg = cfg;
             this.client = client;
             Set<Id> userIds = new Set<Id>();
+            Map<String, Set<Id>> planningIds = new Map<String, Set<Id>>();
             for (copado__User_Story__c story : stories) {
                 for (AsanaSyncConfig.FieldMapping m : cfg.fields) {
                     // Only outbound fields are queried: check before reading the value.
                     if (
-                        m.isOutbound() &&
-                        batch.get(story.Id).contains(m.copadoField) &&
-                        story.get(m.copadoField) instanceof Id
+                        !m.isOutbound() ||
+                        !batch.get(story.Id).contains(m.copadoField) ||
+                        !(story.get(m.copadoField) instanceof Id)
                     ) {
-                        userIds.add((Id) story.get(m.copadoField));
+                        continue;
+                    }
+                    Id recordId = (Id) story.get(m.copadoField);
+                    String target = planningTarget(recordId);
+                    if (target == null) {
+                        userIds.add(recordId);
+                    } else {
+                        if (!planningIds.containsKey(target)) {
+                            planningIds.put(target, new Set<Id>());
+                        }
+                        planningIds.get(target).add(recordId);
                     }
                 }
+            }
+            for (String target : planningIds.keySet()) {
+                planningRecords.putAll(AsanaPlanning.load(target, planningIds.get(target)));
             }
             if (!userIds.isEmpty()) {
                 for (User u : [SELECT Id, Email FROM User WHERE Id IN :userIds]) {
@@ -542,6 +679,9 @@ public without sharing class AsanaOutboundQueueable implements Queueable, Databa
                     if (value == null) {
                         return null;
                     }
+                    if (value instanceof Id) {
+                        return planningOptionGid(m, (Id) value);
+                    }
                     String gid = optionGid(m, String.valueOf(value), outcome);
                     if (gid == null) {
                         throw new SkipException();
@@ -574,6 +714,33 @@ public without sharing class AsanaOutboundQueueable implements Queueable, Databa
                 }
             }
             throw new SkipException();
+        }
+
+        /**
+         * The option a sprint or release stands for (AsanaPlanning): its linked option, enabled
+         * again if it was disabled, or else the option of its name, made if missing, now linked.
+         */
+        private String planningOptionGid(AsanaSyncConfig.FieldMapping m, Id recordId) {
+            SObject record = planningRecords.get(recordId);
+            if (record == null) {
+                throw new SkipException(); // deleted since the change
+            }
+            if (planningOptions == null) {
+                planningOptions = new AsanaPlanning.Options(client);
+            }
+            String gid = (String) record.get('Asana_Option_Gid__c');
+            if (gid != null && planningOptions.byGid(m.customFieldGid, gid) != null) {
+                planningOptions.enable(m.customFieldGid, gid);
+                return gid;
+            }
+            gid = planningOptions.ensure(m.customFieldGid, (String) record.get('Name'));
+            record.put('Asana_Option_Gid__c', gid);
+            SObject done = AsanaPlanning.newRecord(String.valueOf(record.getSObjectType()).toLowerCase());
+            done.Id = record.Id;
+            done.put('Asana_Option_Gid__c', gid);
+            done.put('Asana_Last_Synced__c', Datetime.now());
+            linkedRecords.add(done);
+            return gid;
         }
 
         /** Asana gid of a single-select option, matched by name (case-insensitive); null with a note if missing. */

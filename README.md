@@ -15,6 +15,9 @@ takes clicks, not a command line.
 - **Subtasks ↔ Copado user story tasks** (optional): first-level subtasks and the stories' Copado
   tasks sync both ways, including new ones on either side. Changes are found through the Asana
   Events API, and the nightly check repairs anything missed.
+- **Sprints and releases** (optional): an Asana single-select field mapped to the story's Sprint
+  or Release makes each option a Copado record. Options and records are created and renamed both
+  ways, and picking an option sets the story's lookup.
 - **On every user story:** an **Asana** panel shows the linked task, the sync state and the
   history, with **Sync now** and **Send to Asana** buttons.
 
@@ -72,9 +75,9 @@ nothing else depends on them being redeployed.
 
 ## Status
 
-Phase 1 (tasks ↔ user stories, the setup tab, the story panel and the docs) and Phase 2 (subtasks ↔
-user story tasks) are built, their tests pass, and both have been checked end to end in a sandbox.
-Next:
+Phase 1 (tasks ↔ user stories, the setup tab, the story panel and the docs), Phase 2 (subtasks ↔
+user story tasks) and Phase 3 (single-select fields ↔ sprints and releases) are built, their tests
+pass, and each has been checked end to end in a sandbox. Next:
 
-1. Sprints, epics and releases.
+1. Epics (Copado epics have auto-numbered names, so they need a different design).
 2. Packaging (managed 2GP) for customer installs.

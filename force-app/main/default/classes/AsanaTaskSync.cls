@@ -44,6 +44,8 @@ public without sharing class AsanaTaskSync {
     private final AsanaSyncConfig cfg;
     private final Map<String, Schema.SObjectField> storyFields;
     private final Map<String, Set<String>> picklistValues = new Map<String, Set<String>>();
+    /** Sprint and Release options of the run's tasks (AsanaPlanning); set per apply. */
+    private AsanaPlanning.Resolver planning;
     /** Stories linked to an existing task in this run, whose Copado tasks may need subtasks. */
     private final Set<Id> adoptedIds = new Set<Id>();
 
@@ -70,6 +72,7 @@ public without sharing class AsanaTaskSync {
             linkedIds.add(story.Id);
         }
         Map<Id, Set<String>> waiting = AsanaOutbox.waitingFields(linkedIds);
+        planning = newResolver(tasks, byGid.values(), projectIds.values(), false);
 
         List<Change> changes = new List<Change>();
         for (AsanaTask task : tasks) {
@@ -237,6 +240,9 @@ public without sharing class AsanaTaskSync {
         List<Database.SaveResult> updateResults = new List<Database.SaveResult>();
         AsanaSyncContext.inboundInProgress = true;
         try {
+            if (planning != null) {
+                planning.commitPending(); // new sprints and releases first: stories point at them
+            }
             if (!inserts.isEmpty()) {
                 // Upsert on the task gid: two runs racing to create the same story update one record.
                 insertResults = Database.upsert(inserts, copado__User_Story__c.Asana_Task_Gid__c, false);
@@ -338,6 +344,7 @@ public without sharing class AsanaTaskSync {
         }
         Map<String, copado__User_Story__c> byGid = loadByGid(tasks);
         Map<String, Id> userIds = loadUsers(tasks);
+        planning = newResolver(tasks, byGid.values(), new List<Id>(), true);
         for (AsanaTask task : tasks) {
             copado__User_Story__c story = byGid.get(task.gid);
             if (story == null || story.Asana_Modified_At__c != task.modifiedAt) {
@@ -403,6 +410,20 @@ public without sharing class AsanaTaskSync {
             if (entry.kind == AsanaFieldCatalog.ValueKind.STATUS) {
                 value = statusValue(task, story, statusProjectGid, notes, keepUnchangedStatus);
                 skip = value == null;
+            } else if (planning != null && planning.handles(m)) {
+                AsanaPlanning.Resolution r = planning.resolve(story, m, task, notes);
+                skip = r.skip;
+                value = r.recordId;
+                if (!skip && r.pending != null) {
+                    // A record made from a new option: the story points at it once it is saved.
+                    if (waitingFields != null && waitingFields.contains(m.copadoField)) {
+                        notes.add(d.getLabel() + ' kept: its Copado change has not reached Asana yet.');
+                    } else {
+                        planning.assign(story, m.copadoField, r.pending);
+                        changed.add(m.label());
+                    }
+                    continue;
+                }
             } else if (AsanaFieldCatalog.needsUserMatch(m, d)) {
                 Object raw = AsanaFieldCatalog.rawValue(task, m, statusProjectGid, false);
                 String email = raw instanceof List<String> ? ((List<String>) raw)[0] : (String) raw;
@@ -549,6 +570,22 @@ public without sharing class AsanaTaskSync {
         return current == incoming;
     }
 
+    private AsanaPlanning.Resolver newResolver(
+        List<AsanaTask> tasks,
+        List<copado__User_Story__c> stories,
+        List<Id> moreProjectIds,
+        Boolean dryRun
+    ) {
+        AsanaPlanning.Resolver resolver = new AsanaPlanning.Resolver(cfg, logDirection);
+        resolver.dryRun = dryRun;
+        Set<Id> projectIds = new Set<Id>(moreProjectIds);
+        for (copado__User_Story__c story : stories) {
+            projectIds.add((Id) story.get('copado__Project__c'));
+        }
+        resolver.preload(tasks, projectIds);
+        return resolver;
+    }
+
     private Map<String, copado__User_Story__c> loadByGid(List<AsanaTask> tasks) {
         Set<String> fieldNames = new Set<String>{
             'id',
@@ -558,7 +595,8 @@ public without sharing class AsanaTaskSync {
             'asana_project_gid__c',
             'asana_url__c',
             'asana_intake__c',
-            'asana_status_key__c'
+            'asana_status_key__c',
+            'copado__project__c'
         };
         for (AsanaSyncConfig.FieldMapping m : cfg.fields) {
             fieldNames.add(m.copadoField.toLowerCase());
