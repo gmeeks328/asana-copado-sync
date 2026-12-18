@@ -88,7 +88,8 @@ When every required step is done, the panel says **Setup complete** and folds it
 
 1. Open any user story, then the gear menu → **Edit Page**.
 2. Drag the components (under *Custom*) onto the page, for example into the sidebar:
-   - **Asana Links**: quick links to the story's Asana task and each of its Asana subtasks.
+   - **Asana Links**: a quick link to the story's Asana task, and the story's User Story Tasks
+     with links to each one in Copado and in Asana, plus **New task**.
    - **Asana**: the full panel, with the linked task, when it last synced, anything waiting to be
      sent and the story's sync history, plus **Sync now**, and **Send to Asana** for stories
      without a task.

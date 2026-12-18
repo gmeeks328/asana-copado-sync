@@ -3,7 +3,7 @@ private class AsanaLinksControllerTest {
     private static final String PERMALINK = 'https://app.asana.com/1/9000000000000001/task/';
 
     @IsTest
-    static void linksTheTaskAndItsSubtasksInAsanaOrder() {
+    static void linksTheTaskAndEveryUserStoryTaskOldestFirst() {
         AsanaTestFactory.config();
         copado__Project__c project = AsanaTestFactory.insertProject();
         copado__User_Story__c story = AsanaTestFactory.insertStory(
@@ -25,7 +25,7 @@ private class AsanaLinksControllerTest {
         AsanaSyncContext.inboundInProgress = false;
         AsanaTestFactory.insertTask(story.Id, 'Update docs', AsanaSubtaskSync.NOT_STARTED, '6000000000000012');
         AsanaTestFactory.insertTask(story.Id, 'Copado only', AsanaSubtaskSync.NOT_STARTED, null);
-        // Synced first, created in Asana first: listed first despite being the newest Copado task.
+        // A smaller gid than the others: the list still follows the order the tasks were created.
         AsanaTestFactory.insertTask(story.Id, 'Plan the work', AsanaSubtaskSync.NOT_STARTED, '600000000000001');
 
         AsanaLinksController.Links links = AsanaLinksController.getLinks(story.Id);
@@ -34,20 +34,31 @@ private class AsanaLinksControllerTest {
         Assert.areEqual(PERMALINK + AsanaTestFactory.TASK_GID, links.taskUrl);
         Assert.areEqual('Checkout flow', links.taskLabel);
         Assert.isFalse(links.intakeRequested);
-        Assert.areEqual(3, links.subtasks.size());
-        Assert.areEqual('Plan the work', links.subtasks[0].name, 'Shorter gid: older in Asana.');
-        Assert.areEqual('Write unit tests', links.subtasks[1].name);
-        Assert.areEqual(PERMALINK + '6000000000000011', links.subtasks[1].url);
-        Assert.isTrue(links.subtasks[1].completed);
-        Assert.areEqual(first.Id, links.subtasks[1].id);
-        Assert.areEqual('Update docs', links.subtasks[2].name);
+        Assert.isTrue(links.canCreateTasks, 'An admin may create User Story Tasks.');
+        Assert.areEqual(4, links.tasks.size());
+
+        Assert.areEqual('Write unit tests', links.tasks[0].name);
+        Assert.areEqual(first.Id, links.tasks[0].id);
+        Assert.areEqual(PERMALINK + '6000000000000011', links.tasks[0].asanaUrl);
+        Assert.isTrue(links.tasks[0].completed);
+        Assert.isTrue(links.tasks[0].linked);
+        Assert.areEqual(AsanaSubtaskSync.COMPLETED, links.tasks[0].status);
+
+        Assert.areEqual('Update docs', links.tasks[1].name);
         Assert.areEqual(
             AsanaLinksController.TASK_URL_PREFIX + '6000000000000012',
-            links.subtasks[2].url,
+            links.tasks[1].asanaUrl,
             'No permalink stored: built from the gid.'
         );
-        Assert.isFalse(links.subtasks[2].completed);
-        Assert.areEqual(1, links.unlinkedCount);
+        Assert.isFalse(links.tasks[1].completed);
+        Assert.areEqual(AsanaSubtaskSync.NOT_STARTED, links.tasks[1].status);
+
+        Assert.areEqual('Copado only', links.tasks[2].name);
+        Assert.isFalse(links.tasks[2].linked);
+        Assert.isNull(links.tasks[2].asanaUrl);
+
+        Assert.areEqual('Plan the work', links.tasks[3].name, 'Created last: listed last, whatever its gid.');
+        Assert.isTrue(links.tasks[3].linked);
     }
 
     @IsTest
@@ -64,7 +75,12 @@ private class AsanaLinksControllerTest {
         Assert.isFalse(links.linked);
         Assert.isNull(links.taskUrl);
         Assert.isFalse(links.intakeRequested);
-        Assert.isTrue(links.subtasks.isEmpty());
+        Assert.isTrue(links.tasks.isEmpty());
+
+        AsanaTestFactory.insertTask(story.Id, 'Checklist', AsanaSubtaskSync.NOT_STARTED, null);
+        links = AsanaLinksController.getLinks(story.Id);
+        Assert.areEqual(1, links.tasks.size(), 'Copado tasks are listed without an Asana task too.');
+        Assert.isFalse(links.tasks[0].linked);
 
         AsanaSyncContext.inboundInProgress = true;
         update new copado__User_Story__c(Id = story.Id, Asana_Intake__c = AsanaStoryTraceController.INTAKE_REQUESTED);

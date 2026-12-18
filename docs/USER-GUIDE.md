@@ -53,9 +53,18 @@ overnight. Dates, status and the other sprint details stay in Copado.
 
 ## Asana Links on a user story
 
-The **Asana Links** card is the quick way over to Asana: the story's task, then each of its Asana
-subtasks (its Copado tasks that are in Asana), each opening in a new tab. Completed subtasks have a
-check. If some of the story's Copado tasks are not in Asana, the card says how many.
+The **Asana Links** card keeps both sides of a story's work in one place:
+
+- **Task** opens the story's Asana task in a new tab.
+- **User Story Tasks** lists every Copado task on the story with its status. The name opens the
+  task in Copado; the arrow beside it opens its Asana subtask in a new tab. Completed tasks have a
+  check, and tasks that are only in Copado say *not in Asana*. The oldest task comes first, as in
+  the related list, which **View all** opens.
+- **New task** opens a new User Story Task with the story filled in. If subtasks sync with Copado
+  tasks, the sync adds it to Asana too.
+
+The card reloads when you come back to the tab, or click its refresh button. It shows the story's
+tasks even when the story isn't linked to Asana.
 
 ## The Asana panel on a user story
 

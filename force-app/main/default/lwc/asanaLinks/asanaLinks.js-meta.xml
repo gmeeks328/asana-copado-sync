@@ -3,7 +3,7 @@
     <apiVersion>64.0</apiVersion>
     <isExposed>true</isExposed>
     <masterLabel>Asana Links</masterLabel>
-    <description>Quick links from a user story to its Asana task and each of its Asana subtasks.</description>
+    <description>Quick links from a user story to its Asana task and to each of its User Story Tasks, in Copado and in Asana, with New task.</description>
     <targets>
         <target>lightning__RecordPage</target>
     </targets>

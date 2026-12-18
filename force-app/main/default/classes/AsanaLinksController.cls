@@ -1,8 +1,8 @@
 /**
- * Quick links for the "Asana Links" card on the user story record page: the story's Asana task
- * and each of its Asana subtasks (the story's Copado tasks that are linked). Read from the links
- * the sync stores on the records, so it makes no call to Asana. Runs as the user: a user sees
- * only stories and tasks they may read.
+ * The "Asana Links" card on the user story record page: the story's Asana task, and every one of
+ * its Copado User Story Tasks, each with a link to its Copado record and, when it is linked, to its
+ * Asana subtask. Read from the links the sync stores on the records, so it makes no call to Asana.
+ * Runs as the user: a user sees only stories and tasks they may read.
  */
 public with sharing class AsanaLinksController {
     /** Used when a link was stored without Asana's permalink: Asana redirects it to the task. */
@@ -31,32 +31,27 @@ public with sharing class AsanaLinksController {
             ? story.copado__User_Story_Title__c
             : story.Name;
         links.intakeRequested = story.Asana_Intake__c == AsanaStoryTraceController.INTAKE_REQUESTED;
+        links.canCreateTasks =
+            Schema.SObjectType.copado__User_Story_Task__c.isCreateable() &&
+            Schema.SObjectType.copado__User_Story_Task__c.fields.copado__User_Story__c.isCreateable();
 
-        // In Asana's order of creation: gids grow over time. (Copado creates the tasks in whatever
-        // order a sync meets them.)
-        Map<String, Subtask> byKey = new Map<String, Subtask>();
-        for (copado__User_Story_Task__c task : [
+        // Oldest first, as the related list shows them. (Asana gids don't follow creation order,
+        // and the subtasks' order in Asana isn't stored, so neither can order the list.)
+        for (copado__User_Story_Task__c record : [
             SELECT Id, Name, copado__Subject__c, copado__Status__c, Asana_Task_Gid__c, Asana_URL__c
             FROM copado__User_Story_Task__c
             WHERE copado__User_Story__c = :recordId
             WITH USER_MODE
-            ORDER BY CreatedDate, Name
+            ORDER BY CreatedDate, Name, Id
         ]) {
-            if (String.isBlank(task.Asana_Task_Gid__c)) {
-                links.unlinkedCount++;
-                continue;
-            }
-            Subtask subtask = new Subtask();
-            subtask.id = task.Id;
-            subtask.name = String.isNotBlank(task.copado__Subject__c) ? task.copado__Subject__c : task.Name;
-            subtask.url = urlFor(task.Asana_URL__c, task.Asana_Task_Gid__c);
-            subtask.completed = task.copado__Status__c == AsanaSubtaskSync.COMPLETED;
-            byKey.put(task.Asana_Task_Gid__c.leftPad(24, '0') + '|' + task.Id, subtask);
-        }
-        List<String> keys = new List<String>(byKey.keySet());
-        keys.sort();
-        for (String key : keys) {
-            links.subtasks.add(byKey.get(key));
+            CopadoTask task = new CopadoTask();
+            task.id = record.Id;
+            task.name = String.isNotBlank(record.copado__Subject__c) ? record.copado__Subject__c : record.Name;
+            task.status = record.copado__Status__c;
+            task.completed = record.copado__Status__c == AsanaSubtaskSync.COMPLETED;
+            task.linked = String.isNotBlank(record.Asana_Task_Gid__c);
+            task.asanaUrl = urlFor(record.Asana_URL__c, record.Asana_Task_Gid__c);
+            links.tasks.add(task);
         }
         return links;
     }
@@ -78,19 +73,25 @@ public with sharing class AsanaLinksController {
         @AuraEnabled
         public Boolean intakeRequested = false;
         @AuraEnabled
-        public List<Subtask> subtasks = new List<Subtask>();
+        public Boolean canCreateTasks = false;
+        /** Every User Story Task of the story, oldest first. */
         @AuraEnabled
-        public Integer unlinkedCount = 0;
+        public List<CopadoTask> tasks = new List<CopadoTask>();
     }
 
-    public class Subtask {
+    public class CopadoTask {
         @AuraEnabled
         public Id id;
         @AuraEnabled
         public String name;
         @AuraEnabled
-        public String url;
+        public String status;
         @AuraEnabled
         public Boolean completed = false;
+        @AuraEnabled
+        public Boolean linked = false;
+        /** The Asana subtask, or null for a task that is not in Asana. */
+        @AuraEnabled
+        public String asanaUrl;
     }
 }

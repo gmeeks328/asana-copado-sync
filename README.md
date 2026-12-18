@@ -21,8 +21,9 @@ takes clicks, not a command line.
 - **Sprints and releases** (optional): an Asana single-select field mapped to the story's Sprint
   or Release makes each option a Copado record. Options and records are created and renamed both
   ways, and picking an option sets the story's lookup.
-- **On every user story:** an **Asana Links** card links straight to the task and each of its
-  subtasks, and an **Asana** panel shows the linked task, the sync state and the history, with
+- **On every user story:** an **Asana Links** card links straight to the task and lists the
+  story's User Story Tasks, each linked to Copado and to its Asana subtask, with **New task**; an
+  **Asana** panel shows the linked task, the sync state and the history, with
   **Sync now** and **Send to Asana** buttons.
 
 ## Documentation

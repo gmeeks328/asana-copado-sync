@@ -1,8 +1,16 @@
 <template>
     <lightning-card title="Asana Links" icon-name="utility:link">
         <div slot="actions">
+            <template lwc:if={canCreate}>
+                <lightning-button
+                    class="new-task-button"
+                    label="New task"
+                    icon-name="utility:add"
+                    onclick={handleNewTask}
+                ></lightning-button>
+            </template>
             <lightning-button-icon
-                class="refresh-button"
+                class="refresh-button slds-m-left_x-small"
                 icon-name="utility:refresh"
                 alternative-text="Refresh"
                 title="Refresh"
@@ -18,61 +26,92 @@
             <template lwc:elseif={loadError}>
                 <div class="slds-notify slds-notify_alert slds-alert_error load-error" role="alert">{loadError}</div>
             </template>
-            <template lwc:elseif={linked}>
+            <template lwc:else>
                 <dl class="slds-dl_horizontal">
-                    <dt class="slds-dl_horizontal__label slds-text-color_weak">Task</dt>
+                    <dt class="slds-dl_horizontal__label slds-text-color_weak">Asana task</dt>
                     <dd class="slds-dl_horizontal__detail">
-                        <a
-                            href={links.taskUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            class="task-link"
-                            title="Open the task in Asana"
-                            >{links.taskLabel}</a
-                        >
+                        <template lwc:if={linked}>
+                            <a
+                                href={links.taskUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                class="task-link"
+                                title="Open the task in Asana"
+                                >{links.taskLabel}</a
+                            >
+                        </template>
+                        <template lwc:elseif={requested}>
+                            <span class="slds-text-color_weak requested"
+                                >Requested: the link appears once the task is created and synced.</span
+                            >
+                        </template>
+                        <template lwc:else>
+                            <span class="slds-text-color_weak not-linked">Not linked to an Asana task.</span>
+                        </template>
                     </dd>
                 </dl>
-                <p class="slds-text-title_caps slds-m-top_small slds-m-bottom_xx-small subtasks-heading">
-                    {subtasksHeading}
-                </p>
-                <template lwc:if={hasSubtasks}>
-                    <ul class="slds-list_vertical-space subtasks">
-                        <template for:each={subtasks} for:item="subtask">
-                            <li key={subtask.id} class={subtask.itemClass}>
-                                <template lwc:if={subtask.completed}>
-                                    <lightning-icon
-                                        icon-name="utility:check"
-                                        size="xx-small"
-                                        alternative-text="Completed"
-                                        class="slds-m-right_xx-small done-icon"
-                                    ></lightning-icon>
-                                </template>
-                                <a
-                                    href={subtask.url}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    class="subtask-link"
-                                    title={subtask.linkTitle}
-                                    >{subtask.name}</a
-                                >
+
+                <p class="slds-text-title_caps slds-m-top_small slds-m-bottom_xx-small tasks-heading">{tasksHeading}</p>
+                <template lwc:if={hasTasks}>
+                    <ul class="slds-list_vertical-space tasks">
+                        <template for:each={tasks} for:item="task">
+                            <li key={task.id} class={task.itemClass}>
+                                <div class="slds-grid slds-grid_vertical-align-center slds-gutters_xx-small">
+                                    <div class="slds-col slds-grow slds-truncate">
+                                        <template lwc:if={task.completed}>
+                                            <lightning-icon
+                                                icon-name="utility:check"
+                                                size="xx-small"
+                                                alternative-text="Completed"
+                                                class="slds-m-right_xx-small done-icon"
+                                            ></lightning-icon>
+                                        </template>
+                                        <a
+                                            href={task.url}
+                                            data-id={task.id}
+                                            class="copado-link"
+                                            title="Open the User Story Task"
+                                            onclick={handleTaskClick}
+                                            >{task.name}</a
+                                        >
+                                    </div>
+                                    <div class="slds-col slds-shrink-none">
+                                        <span class="slds-badge slds-badge_lightest status">{task.statusLabel}</span>
+                                    </div>
+                                    <div class="slds-col slds-shrink-none asana-cell">
+                                        <template lwc:if={task.linked}>
+                                            <a
+                                                href={task.asanaUrl}
+                                                target="_blank"
+                                                rel="noopener noreferrer"
+                                                class="asana-link"
+                                                title={task.asanaTitle}
+                                            >
+                                                <lightning-icon
+                                                    icon-name="utility:new_window"
+                                                    size="xx-small"
+                                                    alternative-text="Open in Asana"
+                                                ></lightning-icon>
+                                                <span class="slds-m-left_xx-small">Asana</span>
+                                            </a>
+                                        </template>
+                                        <template lwc:else>
+                                            <span class="slds-text-body_small slds-text-color_weak not-in-asana"
+                                                >not in Asana</span
+                                            >
+                                        </template>
+                                    </div>
+                                </div>
                             </li>
                         </template>
                     </ul>
+                    <p class="slds-m-top_x-small">
+                        <a href={viewAllUrl} class="view-all" onclick={handleViewAll}>View all</a>
+                    </p>
                 </template>
                 <template lwc:else>
-                    <p class="slds-text-color_weak no-subtasks">No subtasks in Asana.</p>
+                    <p class="slds-text-color_weak no-tasks">No user story tasks yet.</p>
                 </template>
-                <template lwc:if={hasUnlinked}>
-                    <p class="slds-text-body_small slds-text-color_weak slds-m-top_x-small unlinked">{unlinkedLabel}</p>
-                </template>
-            </template>
-            <template lwc:elseif={requested}>
-                <p class="slds-text-color_weak requested">
-                    Requested in Asana: the link appears here once the task is created and synced.
-                </p>
-            </template>
-            <template lwc:else>
-                <p class="slds-text-color_weak not-linked">Not linked to an Asana task.</p>
             </template>
         </div>
     </lightning-card>
