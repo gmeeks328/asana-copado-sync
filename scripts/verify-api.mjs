@@ -28,6 +28,15 @@ export const TASK_FIELDS = (() => {
     }
     return [...block[1].matchAll(/'([^']+)'/g)].map((m) => m[1]).join(',');
 })();
+// The opt_fields of a subtask read, from AsanaClient.SUBTASK_FIELDS.
+export const SUBTASK_FIELDS = (() => {
+    const apex = readFileSync(new URL('../force-app/main/default/classes/AsanaClient.cls', import.meta.url), 'utf8');
+    const match = apex.match(/SUBTASK_FIELDS = '([^']+)'/);
+    if (!match) {
+        throw new Error('Could not find SUBTASK_FIELDS in AsanaClient.cls');
+    }
+    return match[1];
+})();
 // The rich text the sync writes: the html_notes subset AsanaRichText produces.
 const RICH_NOTES =
     '<body><h1>Checkout flow</h1>Created by <strong>verify-api</strong> to check the <em>Asana ↔ Copado</em> sync.' +
@@ -303,9 +312,20 @@ async function main() {
 
     let subtask;
     await check('Subtask', async () => {
-        const { items } = await asanaAll(`/tasks/${task.gid}/subtasks?${qs({ opt_fields: 'name,completed,modified_at,assignee.email', limit: 100 })}`);
+        const { items } = await asanaAll(`/tasks/${task.gid}/subtasks?${qs({ opt_fields: SUBTASK_FIELDS, limit: 100 })}`);
         subtask = items.find((t) => t.name === SUBTASK_NAME);
-        if (!subtask) subtask = (await asana('POST', `/tasks/${task.gid}/subtasks`, { name: SUBTASK_NAME })).data;
+        if (!subtask) {
+            const created = await asana('POST', `/tasks/${task.gid}/subtasks?${qs({ opt_fields: 'modified_at,permalink_url' })}`, {
+                name: SUBTASK_NAME,
+                notes: 'Created by verify-api',
+                completed: false,
+            });
+            subtask = created.data;
+            assert(subtask.modified_at && subtask.permalink_url, 'the created subtask lacks modified_at or permalink_url');
+        } else {
+            const missing = SUBTASK_FIELDS.split(',').filter((f) => !(f.split('.')[0] in subtask));
+            assert(missing.length === 0, `subtask list lacks ${missing.join(', ')}`);
+        }
         const read = await getTask(subtask.gid);
         assert(read.parent?.gid === task.gid, 'parent.gid does not point at the test task');
         assert(read.memberships.length === 0, 'a subtask unexpectedly has project memberships');

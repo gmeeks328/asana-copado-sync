@@ -3,7 +3,8 @@
  * Each row names the Copado fields that changed; their current values are sent. Every update also
  * writes the story number and status into the project's "Copado Story" field, rows marked ATTACH
  * add a link to the story as a task attachment (once), and rows marked ROUTE move a task from the
- * intake project to the project mapped to the story's Copado project.
+ * intake project to the project mapped to the story's Copado project. Rows for Copado user story
+ * tasks (subtask sync) create or update the task's Asana subtask (SubtaskSender).
  *
  * Runs as whoever started it: the editing user (with the Asana_Send permission) or the admin whose
  * poll drains the outbox. Failures are handed back to the outbox, which retries them with backoff.
@@ -31,8 +32,23 @@ public without sharing class AsanaOutboundQueueable implements Queueable, Databa
         for (Asana_Outbox__c row : rows) {
             batch.put(AsanaOutbox.storyId(row), AsanaOutbox.fields(row));
         }
-        Map<Id, copado__User_Story__c> stories = loadStories(batch.keySet(), cfg);
-        Sender sender = new Sender(cfg, new AsanaClient(), stories.values(), batch);
+        Set<Id> storyIds = new Set<Id>();
+        Set<Id> taskIds = new Set<Id>();
+        for (Id recordId : batch.keySet()) {
+            if (isTask(recordId)) {
+                taskIds.add(recordId);
+            } else {
+                storyIds.add(recordId);
+            }
+        }
+        Map<Id, copado__User_Story__c> stories = loadStories(storyIds, cfg);
+        Map<Id, copado__User_Story_Task__c> tasks = cfg.syncSubtasks
+            ? loadTasks(taskIds)
+            : new Map<Id, copado__User_Story_Task__c>();
+        AsanaClient client = new AsanaClient();
+        Sender sender = new Sender(cfg, client, stories.values(), batch);
+        SubtaskSender subtaskSender = new SubtaskSender(client);
+        List<copado__User_Story_Task__c> syncedTasks = new List<copado__User_Story_Task__c>();
 
         List<Asana_Outbox__c> attempted = new List<Asana_Outbox__c>();
         Map<Id, String> errors = new Map<Id, String>();
@@ -40,6 +56,35 @@ public without sharing class AsanaOutboundQueueable implements Queueable, Databa
         List<copado__User_Story__c> synced = new List<copado__User_Story__c>();
         for (Asana_Outbox__c row : rows) {
             Id storyId = AsanaOutbox.storyId(row);
+            if (isTask(storyId)) {
+                copado__User_Story_Task__c task = tasks.get(storyId);
+                if (
+                    task == null ||
+                    (task.Asana_Task_Gid__c == null &&
+                    task.copado__User_Story__r.Asana_Task_Gid__c == null)
+                ) {
+                    attempted.add(row); // deleted, subtask sync off, or its story is not linked yet
+                    continue;
+                }
+                if (Limits.getCallouts() + CALLOUTS_PER_STORY > Limits.getLimitCallouts()) {
+                    break;
+                }
+                attempted.add(row);
+                try {
+                    Sent sent = subtaskSender.send(task, batch.get(storyId));
+                    syncedTasks.add(sent.record);
+                    AsanaSyncLogger.log(
+                        AsanaSyncLogger.OUTBOUND,
+                        AsanaSyncLogger.SUCCESS,
+                        sent.record.Asana_Task_Gid__c != null ? sent.record.Asana_Task_Gid__c : task.Asana_Task_Gid__c,
+                        task.Id,
+                        sent.message
+                    );
+                } catch (Exception e) {
+                    failed(e, task.Id, task.Asana_Task_Gid__c, 'Asana subtask', 'task', errors, rejected);
+                }
+                continue;
+            }
             copado__User_Story__c story = stories.get(storyId);
             if (story == null) {
                 attempted.add(row); // deleted or no longer linked: nothing to send
@@ -71,42 +116,160 @@ public without sharing class AsanaOutboundQueueable implements Queueable, Databa
                 }
                 synced.add(done);
             } catch (Exception e) {
-                Boolean permanent =
-                    e instanceof AsanaClient.AsanaException && ((AsanaClient.AsanaException) e).permanent;
-                Boolean gone =
-                    e instanceof AsanaClient.AsanaException && ((AsanaClient.AsanaException) e).statusCode == 404;
-                errors.put(story.Id, e.getMessage());
-                if (permanent) {
-                    rejected.add(story.Id);
-                }
-                AsanaSyncLogger.log(
-                    AsanaSyncLogger.OUTBOUND,
-                    AsanaSyncLogger.ERROR,
-                    story.Asana_Task_Gid__c,
-                    story.Id,
-                    'Could not update the Asana task' +
-                        (gone ? ': it was deleted, or the Asana token can no longer see it.' : permanent ? '.' : '') +
-                        (permanent
-                            ? ' Asana refused the change, so it is not retried; the next change to this story sends it again: '
-                            : '; will retry: ') +
-                        e.getMessage()
-                );
+                failed(e, story.Id, story.Asana_Task_Gid__c, 'Asana task', 'story', errors, rejected);
             }
         }
 
         // DML only after every callout is done.
-        if (!synced.isEmpty()) {
+        List<Database.SaveResult> taskResults = new List<Database.SaveResult>();
+        if (!synced.isEmpty() || !syncedTasks.isEmpty()) {
             AsanaSyncContext.outboundInProgress = true;
             try {
                 Database.update(synced, false);
+                taskResults = Database.update(syncedTasks, false);
             } finally {
                 AsanaSyncContext.outboundInProgress = false;
+            }
+        }
+        for (Integer i = 0; i < taskResults.size(); i++) {
+            if (!taskResults[i].isSuccess()) {
+                // e.g. a poll linked the new subtask to another Copado task first (unique gid)
+                AsanaSyncLogger.log(
+                    AsanaSyncLogger.OUTBOUND,
+                    AsanaSyncLogger.ERROR,
+                    syncedTasks[i].Asana_Task_Gid__c,
+                    syncedTasks[i].Id,
+                    'The Asana subtask was sent, but the Copado task could not record it: ' +
+                    taskResults[i].getErrors()[0].getMessage()
+                );
             }
         }
         AsanaOutbox.complete(attempted, errors, rejected);
         AsanaSyncLogger.flush();
         // More rows may be due: a full batch, the callout budget ran out, or changes arrived meanwhile.
         AsanaOutbox.drainSoon();
+    }
+
+    private static Boolean isTask(Id recordId) {
+        return recordId.getSObjectType() == copado__User_Story_Task__c.SObjectType;
+    }
+
+    /** Logs a failed send and hands it to the outbox: retried with backoff, or parked if permanent. */
+    private static void failed(
+        Exception e,
+        Id recordId,
+        String gid,
+        String asanaThing,
+        String copadoThing,
+        Map<Id, String> errors,
+        Set<Id> rejected
+    ) {
+        Boolean permanent = e instanceof AsanaClient.AsanaException && ((AsanaClient.AsanaException) e).permanent;
+        Boolean gone = e instanceof AsanaClient.AsanaException && ((AsanaClient.AsanaException) e).statusCode == 404;
+        errors.put(recordId, e.getMessage());
+        if (permanent) {
+            rejected.add(recordId);
+        }
+        AsanaSyncLogger.log(
+            AsanaSyncLogger.OUTBOUND,
+            AsanaSyncLogger.ERROR,
+            gid,
+            recordId,
+            'Could not update the ' +
+                asanaThing +
+                (gone ? ': it was deleted, or the Asana token can no longer see it.' : permanent ? '.' : '') +
+                (permanent
+                    ? ' Asana refused the change, so it is not retried; the next change to this ' +
+                      copadoThing +
+                      ' sends it again: '
+                    : '; will retry: ') +
+                e.getMessage()
+        );
+    }
+
+    private static Map<Id, copado__User_Story_Task__c> loadTasks(Set<Id> taskIds) {
+        return new Map<Id, copado__User_Story_Task__c>(
+            [
+                SELECT
+                    Id,
+                    Name,
+                    copado__Subject__c,
+                    copado__Comments__c,
+                    copado__Status__c,
+                    Asana_Task_Gid__c,
+                    copado__User_Story__r.Asana_Task_Gid__c
+                FROM copado__User_Story_Task__c
+                WHERE Id IN :taskIds
+            ]
+        );
+    }
+
+    /**
+     * Sends a Copado user story task to its Asana subtask: creates the subtask under the story's
+     * task when the task is not linked yet, else updates the changed fields. Subject -> name,
+     * Comments -> notes, Status -> completed (only Completed completes it).
+     */
+    public class SubtaskSender {
+        private final AsanaClient client;
+
+        public SubtaskSender(AsanaClient client) {
+            this.client = client;
+        }
+
+        public Sent send(copado__User_Story_Task__c task, Set<String> changes) {
+            Boolean create = task.Asana_Task_Gid__c == null;
+            Set<String> fields = new Set<String>();
+            for (String field : AsanaSubtaskSync.SYNCED_FIELDS) {
+                if (create || changes.contains(AsanaSubtaskSync.CREATE) || changes.contains(field)) {
+                    fields.add(field);
+                }
+            }
+            Map<String, Object> body = new Map<String, Object>();
+            List<String> labels = new List<String>();
+            if (fields.contains(AsanaSubtaskSync.SUBJECT)) {
+                body.put('name', AsanaSubtaskSync.asanaName(task));
+                labels.add('subject');
+            }
+            if (fields.contains(AsanaSubtaskSync.COMMENTS)) {
+                body.put('notes', task.copado__Comments__c == null ? '' : task.copado__Comments__c);
+                labels.add('comments');
+            }
+            if (fields.contains(AsanaSubtaskSync.STATUS)) {
+                body.put('completed', AsanaSubtaskSync.completedFor(task.copado__Status__c));
+                labels.add('status');
+            }
+            Sent result = new Sent();
+            result.record = new copado__User_Story_Task__c(Id = task.Id, Asana_Last_Synced__c = Datetime.now());
+            if (create) {
+                Map<String, Object> created = (Map<String, Object>) client.send(
+                    'POST',
+                    '/tasks/' +
+                        task.copado__User_Story__r.Asana_Task_Gid__c +
+                        '/subtasks' +
+                        AsanaClient.query(new Map<String, String>{ 'opt_fields' => 'modified_at,permalink_url' }),
+                    body
+                );
+                // Safe to remember modified_at here: nobody can have edited a subtask this new.
+                result.record.Asana_Task_Gid__c = (String) created.get('gid');
+                result.record.Asana_URL__c = (String) created.get('permalink_url');
+                result.record.Asana_Modified_At__c = (String) created.get('modified_at');
+                result.message =
+                    'Created Asana subtask "' +
+                    AsanaSubtaskSync.asanaName(task).abbreviate(80) +
+                    '" under the story\'s Asana task.';
+            } else if (!body.isEmpty()) {
+                client.send('PUT', '/tasks/' + task.Asana_Task_Gid__c, body);
+                result.message = 'Sent ' + String.join(labels, ', ') + ' to the Asana subtask.';
+            } else {
+                result.message = 'Nothing to send to the Asana subtask.';
+            }
+            return result;
+        }
+    }
+
+    public class Sent {
+        public copado__User_Story_Task__c record;
+        public String message;
     }
 
     private static Map<Id, copado__User_Story__c> loadStories(Set<Id> storyIds, AsanaSyncConfig cfg) {

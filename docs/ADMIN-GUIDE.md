@@ -28,6 +28,9 @@ nightly check: re-reads every task, repairs drift in both directions, clears old
   (it never deletes anything), and deletes sync log rows older than the retention period (30 days by
   default; *Log Retention Days* in Asana Integration Settings).
 
+With **Subtasks ↔ Copado tasks** switched on, each linked story's first-level Asana subtasks also
+sync with its Copado user story tasks: see [Subtasks](#subtasks).
+
 Polling and the nightly check run as the admin who scheduled them. If that user is deactivated, the
 jobs stop: schedule them again from the tab as another admin.
 
@@ -103,6 +106,38 @@ cannot be deleted from Apex). Removed records are ignored by the sync.
 
 Users without any of these can still edit stories: their changes reach Asana at the next poll.
 
+## Subtasks
+
+Switch on **Subtasks ↔ Copado tasks** under **Sync enabled** in **Get started**. It is off by
+default. From then on, the first-level subtasks of every linked story's Asana task stay in step with
+that story's Copado **user story tasks**:
+
+| Asana subtask | Copado user story task |
+|---|---|
+| Name | Subject |
+| Description | Comments (plain text) |
+| Completed | Status: completing the subtask sets *Completed*. Reopening it turns *Completed* back into *Not Started* and keeps any other status (*In Progress*, *Waiting on someone else*, *Deferred*). Copado's *Completed* completes the subtask; every other status leaves it open. |
+
+- **Both ways, both directions of creation.** A new subtask becomes a Copado task at the next poll.
+  A new Copado task on a linked story becomes a subtask within seconds (for users with Asana User),
+  or at the next poll. Copado tasks that existed before their story was linked, or before you
+  switched subtasks on, are sent when the story is linked or at the next nightly check. A subtask
+  and a never-linked Copado task with the same name are linked to each other, not duplicated.
+- **How changes are found.** Editing a subtask does not change its parent task, so the poll also
+  reads each project's Asana **events** feed and re-reads the subtasks of only the stories it names.
+  The feed's position is kept per project in **Asana Project State** records, which the sync creates
+  and updates; leave them be. On the very first poll, or if the sync was paused long enough for
+  Asana's feed to expire (about a day), the feed starts again from now and the log says so: edits
+  made in between are picked up by the nightly check.
+- **Deleting.** The sync never deletes Copado data. A subtask deleted in Asana (or moved under
+  another task) leaves its Copado task in place, unlinked, with a log row; it is not re-created in
+  Asana. Deleting a Copado task does not delete its subtask.
+- **Depth.** Only first-level subtasks sync. Subtasks of subtasks are ignored.
+- **Assignee and hours** are not synced: Copado user story tasks have no user field, and Asana
+  subtasks have no hours.
+- Every action is logged on the Copado task (**Asana Sync Logs** related list) and in **Show recent
+  activity**. Turning subtasks off stops all of it; queued subtask changes are dropped.
+
 ## Sending stories to Asana (intake)
 
 Stories usually start in Asana. To let Copado users create the Asana task for a story that started in
@@ -158,6 +193,9 @@ The Asana panel offers **Send to Asana** only when an intake project is chosen a
   one is changed. If both are right, the token was cut short, revoked, or its Asana user
   deactivated: create a new token and save it again in step 2.
 - **"We couldn't access the credential"**: the running user lacks Asana Sync Admin or Asana User.
+- **A subtask edit did not reach Copado:** check that **Subtasks ↔ Copado tasks** is on and the
+  story is linked. If the log says the change feed *was restarted*, the nightly check applies edits
+  from the gap.
 
 Record-triggered flows that change a story's status (Copado ships several) are ordinary Copado
 changes: the sync sends them to Asana like any edit.

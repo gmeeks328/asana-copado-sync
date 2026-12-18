@@ -44,6 +44,8 @@ public without sharing class AsanaTaskSync {
     private final AsanaSyncConfig cfg;
     private final Map<String, Schema.SObjectField> storyFields;
     private final Map<String, Set<String>> picklistValues = new Map<String, Set<String>>();
+    /** Stories linked to an existing task in this run, whose Copado tasks may need subtasks. */
+    private final Set<Id> adoptedIds = new Set<Id>();
 
     public AsanaTaskSync(String logDirection) {
         this.logDirection = logDirection;
@@ -263,6 +265,25 @@ public without sharing class AsanaTaskSync {
                 result
             );
         }
+        queueSubtasks(result);
+    }
+
+    /**
+     * With subtask sync on, the Copado tasks of newly adopted stories that were never linked are
+     * queued to be created as subtasks of the story's Asana task.
+     */
+    private void queueSubtasks(Result result) {
+        if (!cfg.syncSubtasks || adoptedIds.isEmpty()) {
+            return;
+        }
+        for (copado__User_Story_Task__c task : [
+            SELECT Id
+            FROM copado__User_Story_Task__c
+            WHERE copado__User_Story__c IN :adoptedIds AND Asana_Task_Gid__c = NULL AND Asana_Last_Synced__c = NULL
+        ]) {
+            result.outbound.put(task.Id, new Set<String>{ AsanaSubtaskSync.CREATE });
+        }
+        adoptedIds.clear();
     }
 
     private void report(Change c, Boolean success, Id storyId, List<Database.Error> errors, Result result) {
@@ -285,6 +306,7 @@ public without sharing class AsanaTaskSync {
             message = 'Created user story from ' + taskLabel(c.task) + '.';
         } else if (c.kind == ADOPTED) {
             result.adopted++;
+            adoptedIds.add(storyId);
             message = 'Linked ' + taskLabel(c.task) + ' to this story; the story\'s values are sent to the task.';
         } else if (!c.changed.isEmpty()) {
             result.updated++;

@@ -193,6 +193,9 @@ private class AsanaSetupControllerTest {
         Assert.isTrue(stepNamed(status, 'syncOn').done);
         Assert.areEqual(15, status.pollingIntervalMinutes);
         Assert.areEqual('02:25', status.nightlyCheckTime);
+        Assert.isFalse(status.subtasksEnabled);
+        Assert.isTrue(AsanaSetupController.setSubtaskSync(true).subtasksEnabled);
+        Assert.isTrue(Asana_Integration_Settings__c.getOrgDefaults().Sync_Subtasks__c);
 
         // The started jobs run at stopTest against whatever mappings the org has: answer every read
         // with an empty page.

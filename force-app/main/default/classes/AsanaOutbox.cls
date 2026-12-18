@@ -72,10 +72,12 @@ public without sharing class AsanaOutbox {
             if (current != null) {
                 fields.addAll(fields(current));
             }
+            Boolean isTask = storyId.getSObjectType() == copado__User_Story_Task__c.SObjectType;
             rows.add(
                 new Asana_Outbox__c(
                     Record_Key__c = key,
-                    User_Story__c = storyId,
+                    User_Story__c = isTask ? null : storyId,
+                    User_Story_Task__c = isTask ? storyId : null,
                     Changed_Fields__c = String.join(new List<String>(fields), ','),
                     Status__c = PENDING,
                     Attempts__c = 0,
@@ -204,7 +206,7 @@ public without sharing class AsanaOutbox {
                     storyId(row),
                     'Gave up after ' +
                         attempts +
-                        ' failed attempts; the next change to this story sends it again. Last error: ' +
+                        ' failed attempts; the next change to this record sends it again. Last error: ' +
                         error
                 );
             }

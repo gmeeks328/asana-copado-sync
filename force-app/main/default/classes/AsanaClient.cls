@@ -44,6 +44,11 @@ public inherited sharing class AsanaClient {
         },
         ','
     );
+    /**
+     * The opt_fields of a subtask read (GET /tasks/{gid}/subtasks), for AsanaSubtaskSync. Also
+     * checked by scripts/asana/verify-api.mjs.
+     */
+    public static final String SUBTASK_FIELDS = 'name,notes,completed,modified_at,permalink_url,parent.gid';
     private static final Integer TIMEOUT_MS = 20000;
     private static final Set<Integer> RETRYABLE = new Set<Integer>{ 401, 408, 409, 412, 429 };
 
@@ -51,6 +56,22 @@ public inherited sharing class AsanaClient {
         public Integer statusCode;
         /** Asana refused the request itself (e.g. the task was deleted): repeating it won't help. */
         public Boolean permanent = false;
+        /** The parsed error response, e.g. the new sync token of an events 412. */
+        public Map<String, Object> body = new Map<String, Object>();
+    }
+
+    /** One read of a resource's events feed. */
+    public class EventPage {
+        public List<Object> data = new List<Object>();
+        /** More events are waiting: read again with syncToken. */
+        public Boolean hasMore = false;
+        /** The token for the next read. */
+        public String syncToken;
+        /**
+         * The stored token was missing or too old (HTTP 412): Asana handed out a fresh token and no
+         * events, so changes since the last read are not covered.
+         */
+        public Boolean restarted = false;
     }
 
     /** One page of a list endpoint. */
@@ -78,6 +99,32 @@ public inherited sharing class AsanaClient {
         if (next instanceof Map<String, Object>) {
             page.nextOffset = (String) ((Map<String, Object>) next).get('offset');
         }
+        return page;
+    }
+
+    /**
+     * Events of a project (or task) since syncToken. Asana answers 412 when the token is null or has
+     * expired; that comes back as restarted = true with the fresh token rather than as an error.
+     */
+    public EventPage getEvents(String resourceGid, String syncToken) {
+        String path = '/events' + query(new Map<String, String>{ 'resource' => resourceGid, 'sync' => syncToken });
+        EventPage page = new EventPage();
+        Map<String, Object> body;
+        try {
+            body = call('GET', path, null, null);
+        } catch (AsanaException e) {
+            if (e.statusCode != 412 || !(e.body.get('sync') instanceof String)) {
+                throw e;
+            }
+            page.restarted = true;
+            page.syncToken = (String) e.body.get('sync');
+            return page;
+        }
+        if (body.get('data') instanceof List<Object>) {
+            page.data = (List<Object>) body.get('data');
+        }
+        page.hasMore = body.get('has_more') == true;
+        page.syncToken = (String) body.get('sync');
         return page;
     }
 
@@ -124,10 +171,12 @@ public inherited sharing class AsanaClient {
             throw failure(status, 'Asana returned HTTP ' + status + ' with a non-JSON body: ' + abbreviate(text));
         }
         if (status < 200 || status >= 300) {
-            throw failure(
+            AsanaException e = failure(
                 status,
                 method + ' ' + path.substringBefore('?') + ' returned HTTP ' + status + messages(parsed)
             );
+            e.body = parsed;
+            throw e;
         }
         return parsed;
     }
