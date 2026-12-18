@@ -20,6 +20,9 @@ import setPolling from '@salesforce/apex/AsanaSetupController.setPolling';
 import setNightlyCheck from '@salesforce/apex/AsanaSetupController.setNightlyCheck';
 import runPollNow from '@salesforce/apex/AsanaSetupController.runPollNow';
 import runNightlyCheckNow from '@salesforce/apex/AsanaSetupController.runNightlyCheckNow';
+import getSites from '@salesforce/apex/AsanaSetupController.getSites';
+import enableInstantSync from '@salesforce/apex/AsanaSetupController.enableInstantSync';
+import disableInstantSync from '@salesforce/apex/AsanaSetupController.disableInstantSync';
 import getAsanaProjects from '@salesforce/apex/AsanaMappingController.getAsanaProjects';
 
 const OFF = 'off';
@@ -63,6 +66,8 @@ export default class AsanaGetStarted extends LightningElement {
     token = '';
     workspaces;
     intakeProjects;
+    sites;
+    siteValue;
     userTerm = '';
     userResults;
     selectedUserIds = [];
@@ -122,6 +127,7 @@ export default class AsanaGetStarted extends LightningElement {
             isSyncOn: step.key === 'syncOn',
             isAccess: step.key === 'access',
             isIntake: step.key === 'intake',
+            isInstant: step.key === 'instant',
         }));
     }
 
@@ -382,6 +388,73 @@ export default class AsanaGetStarted extends LightningElement {
         await this.run(async () => {
             this.apply(await setIntakeProject({ projectGid: gid || null, projectName: match ? match.label : null }));
             return gid ? `Intake project set to ${match ? match.label : gid}.` : 'Intake is off.';
+        });
+    }
+
+    // ------------------------------------------------------------------ instant sync
+
+    get instantOn() {
+        return !!(this.status && this.status.instantSyncSite);
+    }
+
+    get instantSummary() {
+        const st = this.status || {};
+        const ring = st.lastRing ? ` Last change from Asana: ${st.lastRing}.` : '';
+        return `On through ${st.instantSyncUrl}: ${st.webhooksActive} of ${st.webhooksTotal} project webhooks working.${ring}`;
+    }
+
+    get webhookIssues() {
+        return (this.status && this.status.webhookIssues) || [];
+    }
+
+    get hasWebhookIssues() {
+        return this.webhookIssues.length > 0;
+    }
+
+    get siteOptions() {
+        return (this.sites || []).map((s) => ({ value: s.value, label: s.label }));
+    }
+
+    get noSites() {
+        return Array.isArray(this.sites) && this.sites.length === 0;
+    }
+
+    get enableInstantDisabled() {
+        return this.disabled || !this.siteValue;
+    }
+
+    async handleLoadSites() {
+        await this.run(async () => {
+            this.sites = await getSites();
+            if (this.sites.length === 1) {
+                this.siteValue = this.sites[0].value;
+            }
+            return null;
+        });
+    }
+
+    handleSiteChange(event) {
+        this.siteValue = event.detail.value;
+    }
+
+    async handleEnableInstant() {
+        await this.run(async () => {
+            this.apply(await enableInstantSync({ siteName: this.siteValue }));
+            return 'Instant sync is turning on: the Asana webhooks register in the background. Refresh in a few seconds to see them.';
+        });
+    }
+
+    async handleDisableInstant() {
+        await this.run(async () => {
+            this.apply(await disableInstantSync());
+            return 'Instant sync is off. Asana changes arrive with the scheduled poll.';
+        });
+    }
+
+    async handleRefreshInstant() {
+        await this.run(async () => {
+            this.apply(await getStatus());
+            return null;
         });
     }
 

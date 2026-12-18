@@ -4,9 +4,9 @@
       "path": "force-app",
       "default": true,
       "package": "Asana Copado Sync",
-      "versionName": "Maintenance",
-      "versionNumber": "0.1.1.NEXT",
-      "versionDescription": "Two-way sync between Asana and Copado user stories, tasks, sprints and releases.",
+      "versionName": "Instant sync",
+      "versionNumber": "0.2.0.NEXT",
+      "versionDescription": "Two-way sync between Asana and Copado user stories, tasks, sprints and releases, with optional instant sync through Asana webhooks.",
       "dependencies": [
         {
           "package": "Copado"

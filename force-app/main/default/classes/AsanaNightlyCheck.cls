@@ -72,6 +72,7 @@ public without sharing class AsanaNightlyCheck implements Queueable, Database.Al
         AsanaSyncLogger.flush();
         if (finished) {
             AsanaOutbox.drainSoon(); // send what was queued now rather than at the next poll
+            AsanaWebhooks.checkSoon(); // instant sync: re-register webhooks Asana dropped
         } else if (!Test.isRunningTest()) {
             System.enqueueJob(this); // tests cannot chain queueables
         }

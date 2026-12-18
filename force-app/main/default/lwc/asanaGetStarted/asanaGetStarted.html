@@ -308,6 +308,73 @@
                                                     </template>
                                                 </div>
                                             </template>
+
+                                            <template lwc:if={step.isInstant}>
+                                                <div class="slds-m-top_x-small narrow instant-sync">
+                                                    <template lwc:if={instantOn}>
+                                                        <p class="slds-text-body_small instant-summary">
+                                                            {instantSummary}
+                                                        </p>
+                                                        <template lwc:if={hasWebhookIssues}>
+                                                            <ul
+                                                                class="slds-text-body_small slds-text-color_error webhook-issues"
+                                                            >
+                                                                <template for:each={webhookIssues} for:item="issue">
+                                                                    <li key={issue}>{issue}</li>
+                                                                </template>
+                                                            </ul>
+                                                        </template>
+                                                        <lightning-button
+                                                            class="instant-refresh slds-m-top_xx-small"
+                                                            label="Refresh"
+                                                            disabled={disabled}
+                                                            onclick={handleRefreshInstant}
+                                                        ></lightning-button>
+                                                        <lightning-button
+                                                            class="instant-off slds-m-top_xx-small slds-m-left_x-small"
+                                                            label="Turn off"
+                                                            disabled={disabled}
+                                                            onclick={handleDisableInstant}
+                                                        ></lightning-button>
+                                                    </template>
+                                                    <template lwc:else>
+                                                        <template lwc:if={sites}>
+                                                            <template lwc:if={noSites}>
+                                                                <p class="slds-text-body_small no-sites">
+                                                                    No active Site yet. Create one in Setup → Sites (any
+                                                                    name, any home page), activate it, then choose it
+                                                                    here.
+                                                                </p>
+                                                            </template>
+                                                            <template lwc:else>
+                                                                <lightning-combobox
+                                                                    class="site-picker"
+                                                                    label="Site that receives Asana webhooks"
+                                                                    options={siteOptions}
+                                                                    value={siteValue}
+                                                                    disabled={disabled}
+                                                                    onchange={handleSiteChange}
+                                                                ></lightning-combobox>
+                                                                <lightning-button
+                                                                    class="instant-on slds-m-top_xx-small"
+                                                                    variant="brand"
+                                                                    label="Turn on instant sync"
+                                                                    disabled={enableInstantDisabled}
+                                                                    onclick={handleEnableInstant}
+                                                                ></lightning-button>
+                                                            </template>
+                                                        </template>
+                                                        <template lwc:else>
+                                                            <lightning-button
+                                                                class="load-sites-button"
+                                                                label="Set up instant sync"
+                                                                disabled={disabled}
+                                                                onclick={handleLoadSites}
+                                                            ></lightning-button>
+                                                        </template>
+                                                    </template>
+                                                </div>
+                                            </template>
                                         </div>
                                     </div>
                                 </li>

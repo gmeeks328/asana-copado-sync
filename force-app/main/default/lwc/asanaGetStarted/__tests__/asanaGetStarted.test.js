@@ -15,6 +15,9 @@ import setPolling from '@salesforce/apex/AsanaSetupController.setPolling';
 import setNightlyCheck from '@salesforce/apex/AsanaSetupController.setNightlyCheck';
 import runPollNow from '@salesforce/apex/AsanaSetupController.runPollNow';
 import runNightlyCheckNow from '@salesforce/apex/AsanaSetupController.runNightlyCheckNow';
+import getSites from '@salesforce/apex/AsanaSetupController.getSites';
+import enableInstantSync from '@salesforce/apex/AsanaSetupController.enableInstantSync';
+import disableInstantSync from '@salesforce/apex/AsanaSetupController.disableInstantSync';
 import getAsanaProjects from '@salesforce/apex/AsanaMappingController.getAsanaProjects';
 
 jest.mock('@salesforce/apex/AsanaSetupController.getStatus', () => ({ default: jest.fn() }), { virtual: true });
@@ -42,6 +45,13 @@ jest.mock('@salesforce/apex/AsanaSetupController.runPollNow', () => ({ default: 
 jest.mock('@salesforce/apex/AsanaSetupController.runNightlyCheckNow', () => ({ default: jest.fn() }), {
     virtual: true,
 });
+jest.mock('@salesforce/apex/AsanaSetupController.getSites', () => ({ default: jest.fn() }), { virtual: true });
+jest.mock('@salesforce/apex/AsanaSetupController.enableInstantSync', () => ({ default: jest.fn() }), {
+    virtual: true,
+});
+jest.mock('@salesforce/apex/AsanaSetupController.disableInstantSync', () => ({ default: jest.fn() }), {
+    virtual: true,
+});
 jest.mock('@salesforce/apex/AsanaMappingController.getAsanaProjects', () => ({ default: jest.fn() }), {
     virtual: true,
 });
@@ -57,8 +67,9 @@ const STEP_KEYS = [
     'syncOn',
     'access',
     'intake',
+    'instant',
 ];
-const OPTIONAL = ['access', 'intake'];
+const OPTIONAL = ['access', 'intake', 'instant'];
 
 /** A status with every step not done, like a fresh install. */
 function status(overrides = {}, doneKeys = []) {
@@ -146,7 +157,7 @@ describe('c-asana-get-started', () => {
 
         expect($$(el, '.checklist .step').map((s) => s.dataset.key)).toEqual(STEP_KEYS);
         expect($(el, '.progress-badge').label).toBe('0 of 8 steps done');
-        expect($$(el, '.optional-badge').length).toBe(2);
+        expect($$(el, '.optional-badge').length).toBe(3);
     });
 
     it('is complete without the optional steps and starts collapsed', async () => {
@@ -156,7 +167,7 @@ describe('c-asana-get-started', () => {
 
         const el = await render();
 
-        expect($(el, '.progress-badge').label).toBe('Setup complete · 2 optional');
+        expect($(el, '.progress-badge').label).toBe('Setup complete · 3 optional');
         expect($(el, '.checklist')).toBeNull();
         expect($(el, '.sync-state').textContent).toBe('on');
         expect($(el, '.connected-as').textContent).toContain('Connected as Sync Bot');
@@ -360,6 +371,50 @@ describe('c-asana-get-started', () => {
 
         await change(el, '.intake-picker lightning-combobox', { value: '' });
         expect(setIntakeProject).toHaveBeenLastCalledWith({ projectGid: null, projectName: null });
+    });
+
+    it('turns instant sync on with a Site and off again', async () => {
+        getSites.mockResolvedValue([{ value: 'Asana_Webhooks', label: 'Asana Webhooks (https://example.site.com)' }]);
+        const on = status({
+            syncEnabled: true,
+            instantSyncSite: 'Asana_Webhooks',
+            instantSyncUrl: 'https://example.site.com',
+            webhooksActive: 1,
+            webhooksTotal: 2,
+            webhookIssues: ['Project 22: Registering'],
+            lastRing: '12/18/2026 10:00 AM',
+        });
+        enableInstantSync.mockResolvedValue(on);
+        disableInstantSync.mockResolvedValue(status({ syncEnabled: true }));
+        const el = await render();
+        listen(el);
+
+        await click(el, '.load-sites-button');
+        expect($(el, '.site-picker').value).toBe('Asana_Webhooks');
+        await click(el, '.instant-on');
+        expect(enableInstantSync).toHaveBeenCalledWith({ siteName: 'Asana_Webhooks' });
+        expect($(el, '.instant-summary').textContent).toContain('1 of 2 project webhooks working');
+        expect($(el, '.instant-summary').textContent).toContain('12/18/2026 10:00 AM');
+        expect($$(el, '.webhook-issues li').map((li) => li.textContent)).toEqual(['Project 22: Registering']);
+
+        getStatus.mockResolvedValue(on);
+        await click(el, '.instant-refresh');
+        expect(getStatus).toHaveBeenCalledTimes(2);
+
+        await click(el, '.instant-off');
+        expect(disableInstantSync).toHaveBeenCalled();
+        expect($(el, '.load-sites-button')).toBeNull();
+        expect($(el, '.site-picker')).not.toBeNull();
+        expect(toasts.map((t) => t.variant)).toEqual(['success', 'success']);
+    });
+
+    it('says when there is no Site to use', async () => {
+        getSites.mockResolvedValue([]);
+        const el = await render();
+
+        await click(el, '.load-sites-button');
+        expect($(el, '.no-sites').textContent).toContain('Setup → Sites');
+        expect($(el, '.site-picker')).toBeNull();
     });
 
     it('shows problems and recent activity on request', async () => {

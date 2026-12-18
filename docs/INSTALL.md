@@ -76,21 +76,31 @@ every step in order. Each step has its own button or picker, so you never leave 
    on user stories.
 10. *(Optional)* **Create Asana tasks from Copado.** See *Sending stories to Asana* in the
     [admin guide](ADMIN-GUIDE.md#sending-stories-to-asana-intake).
+11. *(Optional)* **Instant sync.** Asana changes then reach Copado within seconds instead of at the
+    next poll. It needs a Salesforce Site (**Setup → Sites**, a few clicks); then pick the Site and
+    choose **Turn on instant sync**. See *Instant sync* in the
+    [admin guide](ADMIN-GUIDE.md#instant-sync-optional), which also explains what the Site can and
+    cannot do.
 
 When every required step is done, the panel says **Setup complete** and folds itself away.
 
-## 3. Add the Asana panel to the user story page
+## 3. Add the Asana cards to the user story page
 
 1. Open any user story, then the gear menu → **Edit Page**.
-2. Drag the **Asana** component (under *Custom*) onto the page, for example into the sidebar.
-3. **Save**, and activate the page if asked.
+2. Drag the components (under *Custom*) onto the page, for example into the sidebar:
+   - **Asana Links**: quick links to the story's Asana task and each of its Asana subtasks.
+   - **Asana**: the full panel, with the linked task, when it last synced, anything waiting to be
+     sent and the story's sync history, plus **Sync now**, and **Send to Asana** for stories
+     without a task.
 
-The panel shows the linked task, when it last synced, anything waiting to be sent, and the story's
-sync history. It also offers **Sync now**, and **Send to Asana** for stories without a task.
+   Use either or both. Many teams put **Asana Links** at the top of the sidebar for everyone and
+   the **Asana** panel lower down.
+3. **Save**, and activate the page if asked.
 
 ## Checking that it works
 
-- Move a task to another section in Asana. Within one polling interval, the story's status changes.
+- Move a task to another section in Asana. Within one polling interval (or within seconds, with
+  instant sync), the story's status changes.
 - Change a story's status in Copado. Within seconds (or at the next poll, for users without Asana
   User), the task moves to the mapped section.
 - **Asana Sync Setup** → **Show recent activity** lists every sync action. The checklist's
@@ -100,5 +110,6 @@ sync history. It also offers **Sync now**, and **Send to Asana** for stories wit
 
 - **Pause:** switch **Sync enabled** off. Nothing is read from or written to Asana. Copado changes
   wait in the outbox and are sent when you switch it back on.
-- **Remove:** set polling to **Off**, turn off the nightly check, then uninstall the package. The
+- **Remove:** turn off instant sync if it is on, set polling to **Off**, turn off the nightly check,
+  then uninstall the package. The
   Asana tasks and the **Copado Story** fields stay in Asana.

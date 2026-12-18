@@ -13,14 +13,15 @@ Each task in a synced Asana project has a Copado user story, and the two share:
 - any other fields your admin mapped.
 
 A change on either side reaches the other: from Copado usually within seconds, from Asana within a
-few minutes (at the next scheduled sync).
+few minutes (at the next scheduled sync), or within seconds if your admin turned on instant sync.
 
 Each task also shows its story number and status in a **Copado Story** field, and has a link to the
 story in its attachments.
 
 ## Working in Asana
 
-- **New task:** create it in a synced project. A user story is created for it at the next sync.
+- **New task:** create it in a synced project. A user story is created for it at the next sync (or
+  within seconds, with instant sync).
 - **Status:** move the task to another section (or change its status field). The story follows.
 - **Done:** completing the task gives the story the status your admin chose for completed work.
 
@@ -49,6 +50,12 @@ task and the story gets that sprint; set the story's sprint in Copado and the ta
 A new option used in Asana creates the sprint in Copado, and a new sprint in Copado adds an option.
 Renaming a sprint in Copado renames its option; renaming an option in Asana renames the sprint
 overnight. Dates, status and the other sprint details stay in Copado.
+
+## Asana Links on a user story
+
+The **Asana Links** card is the quick way over to Asana: the story's task, then each of its Asana
+subtasks (its Copado tasks that are in Asana), each opening in a new tab. Completed subtasks have a
+check. If some of the story's Copado tasks are not in Asana, the card says how many.
 
 ## The Asana panel on a user story
 

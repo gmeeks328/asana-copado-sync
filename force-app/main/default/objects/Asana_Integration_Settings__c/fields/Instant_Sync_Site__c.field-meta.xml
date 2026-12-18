@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Instant_Sync_Site__c</fullName>
+    <description>Name of the Salesforce Site whose public URL receives Asana webhooks. Blank means instant sync is off and Asana changes arrive with the scheduled poll only. Set by the Asana Sync Setup tab.</description>
+    <externalId>false</externalId>
+    <label>Instant Sync Site</label>
+    <length>80</length>
+    <required>false</required>
+    <type>Text</type>
+    <unique>false</unique>
+</CustomField>

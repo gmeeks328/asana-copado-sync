@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Instant_Sync_Url__c</fullName>
+    <description>Public base URL of the instant sync Site (its secure URL). Asana webhooks call this URL plus /services/apexrest/asana/webhook. Set by the Asana Sync Setup tab.</description>
+    <externalId>false</externalId>
+    <label>Instant Sync URL</label>
+    <length>255</length>
+    <required>false</required>
+    <type>Text</type>
+    <unique>false</unique>
+</CustomField>

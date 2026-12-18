@@ -1,0 +1,12 @@
+.loading-area {
+    min-height: 3rem;
+}
+
+.subtask-link,
+.task-link {
+    word-break: break-word;
+}
+
+.subtask-done .subtask-link {
+    color: var(--slds-g-color-neutral-base-50, #747474);
+}

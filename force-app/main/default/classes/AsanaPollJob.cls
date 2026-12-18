@@ -12,7 +12,8 @@
  * AsanaSubtaskSync. The feed's sync token is kept per project (Asana_Project_State__c) and saved
  * only after its events were applied.
  *
- * Runs as the admin who scheduled it. Schedule with AsanaSetup.schedulePolling(); run once with
+ * Runs one at a time: every start goes through AsanaPollGate. Runs as the admin who scheduled it
+ * (or, started by an instant sync ring, as the Automated Process user). Schedule with AsanaSetup.schedulePolling(); run once with
  * AsanaSetup.runPollNow().
  */
 public without sharing class AsanaPollJob implements Queueable, Database.AllowsCallouts {
@@ -52,6 +53,9 @@ public without sharing class AsanaPollJob implements Queueable, Database.AllowsC
         if (!cfg.syncEnabled) {
             return;
         }
+        if (runStartedAt == null && !AsanaPollGate.admit(this, context == null ? null : context.getJobId())) {
+            return; // another poll is running, or this run continues in a job that holds the gate
+        }
         if (runStartedAt == null) {
             runStartedAt = Datetime.now();
             since = cfg.lastPolledAt == null
@@ -72,9 +76,12 @@ public without sharing class AsanaPollJob implements Queueable, Database.AllowsC
         }
         AsanaSyncLogger.flush();
         if (finished) {
-            AsanaOutbox.drainSoon();
+            // One job slot: a poll again (after a ring) drains the outbox itself when it finishes.
+            if (AsanaPollGate.finish(context == null ? null : context.getJobId(), runStartedAt) == null) {
+                AsanaOutbox.drainSoon();
+            }
         } else if (!Test.isRunningTest()) {
-            System.enqueueJob(this); // tests cannot chain queueables
+            AsanaPollGate.handOff(this); // tests cannot chain queueables
         }
     }
 
@@ -271,11 +278,14 @@ public without sharing class AsanaPollJob implements Queueable, Database.AllowsC
     }
 
     private static void saveWatermark(Datetime value) {
-        Asana_Integration_Settings__c settings = Asana_Integration_Settings__c.getOrgDefaults();
+        // Only this field: the cached settings could carry a stale Poll_Job_Id__c back.
+        Asana_Integration_Settings__c settings = new Asana_Integration_Settings__c(
+            Id = Asana_Integration_Settings__c.getOrgDefaults().Id,
+            Last_Polled_At__c = value
+        );
         if (settings.Id == null) {
             settings.SetupOwnerId = UserInfo.getOrganizationId();
         }
-        settings.Last_Polled_At__c = value;
         upsert settings;
     }
 }
