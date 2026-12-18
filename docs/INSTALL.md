@@ -30,10 +30,10 @@ Copy it: Asana shows it once.
 Log into the org as an admin, open the install link and choose **Install for Admins Only**. You give
 users access later, from the tab.
 
-| Org | Install link (version 0.2.0) |
+| Org | Install link (version 0.3.0) |
 |---|---|
-| Production or Developer Edition | https://login.salesforce.com/packaging/installPackage.apexp?p0=04tgL000000plxlQAA |
-| Sandbox | https://test.salesforce.com/packaging/installPackage.apexp?p0=04tgL000000plxlQAA |
+| Production or Developer Edition | https://login.salesforce.com/packaging/installPackage.apexp?p0=04tgL000000pn0HQAQ |
+| Sandbox | https://test.salesforce.com/packaging/installPackage.apexp?p0=04tgL000000pn0HQAQ |
 
 It is an **unlocked package**: every component can be seen and changed in your org.
 

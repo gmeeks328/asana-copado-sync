@@ -4,8 +4,8 @@
       "path": "force-app",
       "default": true,
       "package": "Asana Copado Sync",
-      "versionName": "Setup dashboard",
-      "versionNumber": "0.3.0.NEXT",
+      "versionName": "Next",
+      "versionNumber": "0.4.0.NEXT",
       "versionDescription": "Two-way sync between Asana and Copado user stories, tasks, sprints and releases, with optional instant sync through Asana webhooks.",
       "dependencies": [
         {
@@ -22,6 +22,7 @@
     "Copado": "04tWU000000W8SHYA0",
     "Asana Copado Sync": "0HogL00000061UTSAY",
     "Asana Copado Sync@0.1.0-1": "04tgL000000pUFNQA2",
-    "Asana Copado Sync@0.2.0-1": "04tgL000000plxlQAA"
+    "Asana Copado Sync@0.2.0-1": "04tgL000000plxlQAA",
+    "Asana Copado Sync@0.3.0-1": "04tgL000000pn0HQAQ"
   }
 }
