@@ -28,6 +28,7 @@ takes clicks, not a command line.
 | [docs/INSTALL.md](docs/INSTALL.md) | Installing and connecting it (about 15 minutes) |
 | [docs/ADMIN-GUIDE.md](docs/ADMIN-GUIDE.md) | How it works, mappings, permission sets, the intake rule, troubleshooting, data and privacy |
 | [docs/USER-GUIDE.md](docs/USER-GUIDE.md) | Everyday use in Asana and in Copado |
+| [docs/PACKAGING.md](docs/PACKAGING.md) | Building, testing and promoting package versions; customizing and upgrading |
 
 ## Repository layout
 
@@ -73,11 +74,22 @@ check is scheduled, Salesforce refuses to redeploy the two scheduler classes (`A
 `AsanaNightlyCheckSchedule`), even when they haven't changed. The script then leaves them out;
 nothing else depends on them being redeployed.
 
+To build a package version from the Dev Hub that owns the package, and to promote it once it is
+verified (see [docs/PACKAGING.md](docs/PACKAGING.md)):
+
+```bash
+scripts/release.sh <dev hub alias>
+```
+
+```bash
+scripts/release.sh <dev hub alias> --promote <04t version id>
+```
+
 ## Status
 
 Phase 1 (tasks ↔ user stories, the setup tab, the story panel and the docs), Phase 2 (subtasks ↔
 user story tasks) and Phase 3 (single-select fields ↔ sprints and releases) are built, their tests
-pass, and each has been checked end to end in a sandbox. Next:
-
-1. Epics (Copado epics have auto-numbered names, so they need a different design).
-2. Packaging (managed 2GP) for customer installs.
+pass, and each has been checked end to end in a sandbox. Version **0.1.0** is released as an
+unlocked package (no namespace, Copado Deployer 27.26 or later): install links are in
+[docs/INSTALL.md](docs/INSTALL.md#1-install-the-package). Next: epics (Copado epics have
+auto-numbered names, so they need a different design).

@@ -4,8 +4,9 @@
       "path": "force-app",
       "default": true,
       "package": "Asana Copado Sync",
-      "versionName": "Pre-release",
-      "versionNumber": "0.1.0.NEXT",
+      "versionName": "Maintenance",
+      "versionNumber": "0.1.1.NEXT",
+      "versionDescription": "Two-way sync between Asana and Copado user stories, tasks, sprints and releases.",
       "dependencies": [
         {
           "package": "Copado"
@@ -18,6 +19,8 @@
   "sfdcLoginUrl": "https://login.salesforce.com",
   "sourceApiVersion": "64.0",
   "packageAliases": {
-    "Copado": "04tWU000000W8SHYA0"
+    "Copado": "04tWU000000W8SHYA0",
+    "Asana Copado Sync": "0HogL00000061UTSAY",
+    "Asana Copado Sync@0.1.0-1": "04tgL000000pUFNQA2"
   }
 }
