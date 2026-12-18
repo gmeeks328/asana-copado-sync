@@ -22,4 +22,17 @@ describe('c-asana-sync-setup', () => {
 
         expect(getStarted.refresh).toHaveBeenCalled();
     });
+
+    it('scrolls to the mappings when setup asks for them', async () => {
+        const element = createElement('c-asana-sync-setup', { is: AsanaSyncSetup });
+        document.body.appendChild(element);
+        const getStarted = element.shadowRoot.querySelector('c-asana-get-started');
+        const mappings = element.shadowRoot.querySelector('c-asana-mapping-console');
+        mappings.scrollIntoView = jest.fn();
+
+        getStarted.dispatchEvent(new CustomEvent('showmappings'));
+        await Promise.resolve();
+
+        expect(mappings.scrollIntoView).toHaveBeenCalled();
+    });
 });

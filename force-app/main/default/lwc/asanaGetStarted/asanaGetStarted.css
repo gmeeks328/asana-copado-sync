@@ -6,6 +6,144 @@
     z-index: 10;
 }
 
+.title {
+    font-weight: 700;
+}
+
+/* ---------------------------------------------------------------- health tiles */
+
+.tiles {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.75rem;
+    margin: 0.25rem 0 1rem;
+}
+
+@media (max-width: 64em) {
+    .tiles {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 30em) {
+    .tiles {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+.tile {
+    border: 1px solid #e5e5e5;
+    border-top: 4px solid #c9c9c9;
+    border-radius: 0.5rem;
+    padding: 0.625rem 0.875rem 0.75rem;
+    background: #fff;
+}
+
+.tile-ok {
+    border-top-color: #2e844a;
+}
+
+.tile-warn {
+    border-top-color: #a96404;
+    background: #fef8ef;
+}
+
+.tile-optional {
+    border-style: dashed;
+    border-top-style: solid;
+}
+
+.tile-label {
+    font-size: 0.75rem;
+    color: #5c5c5c;
+}
+
+.tile-value {
+    display: flex;
+    align-items: center;
+    font-size: 1.25rem;
+    font-weight: 700;
+    line-height: 1.6;
+    color: #181818;
+}
+
+.tile-optional .tile-value {
+    font-weight: 400;
+    color: #5c5c5c;
+}
+
+.tile-hint {
+    font-size: 0.75rem;
+    color: #5c5c5c;
+}
+
+/* ---------------------------------------------------------------- setup: the path */
+
+.setup {
+    border: 1px solid #e5e5e5;
+    border-radius: 0.5rem;
+    padding: 0.875rem 1rem 1rem;
+}
+
+.stages {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.375rem;
+    margin-bottom: 1rem;
+}
+
+.stage-item {
+    flex: 1 1 8rem;
+}
+
+.stage {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    min-height: 2rem;
+    padding: 0.25rem 0.75rem;
+    border: 1px solid transparent;
+    border-radius: 1rem;
+    background: #f3f3f3;
+    color: #444;
+    font-size: 0.8125rem;
+    cursor: pointer;
+}
+
+.stage:hover {
+    background: #e5e5e5;
+}
+
+.stage:focus-visible {
+    outline: 2px solid #0b5cab;
+    outline-offset: 2px;
+}
+
+.stage-done {
+    background: #e3f3e6;
+    color: #194e31;
+}
+
+.stage-current {
+    background: #0b5cab;
+    color: #fff;
+    font-weight: 700;
+}
+
+.stage-current:hover {
+    background: #014486;
+}
+
+.stage-optional:not(.stage-current) {
+    background: #fff;
+    border: 1px dashed #aeaeae;
+}
+
+.stage-current .stage-check {
+    --slds-c-icon-color-foreground-default: #fff;
+}
+
 .checklist .step-done .step-label {
     text-decoration: line-through;
 }
@@ -16,16 +154,67 @@
     color: #747474;
 }
 
+.coming-up {
+    border-left: 1px solid #e5e5e5;
+    padding-left: 1rem;
+}
+
+@media (max-width: 64em) {
+    .coming-up {
+        border-left: 0;
+        border-top: 1px solid #e5e5e5;
+        padding: 0.75rem 0 0;
+        margin-top: 0.75rem;
+    }
+}
+
+/* ---------------------------------------------------------------- setup: folded */
+
+.setup-summary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem 0;
+    padding: 0.5rem 0.875rem;
+    border: 1px solid #91db8b;
+    border-radius: 0.5rem;
+    background: #f1faf2;
+}
+
+.summary-stages {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 0.875rem;
+}
+
+.summary-stage {
+    display: inline-flex;
+    align-items: center;
+    border: 0;
+    background: none;
+    padding: 0.125rem 0;
+    font-size: 0.8125rem;
+    color: #2e2e2e;
+    cursor: pointer;
+}
+
+.summary-stage:hover {
+    text-decoration: underline;
+}
+
+.summary-stage:focus-visible {
+    outline: 2px solid #0b5cab;
+    outline-offset: 2px;
+}
+
+/* ---------------------------------------------------------------- step controls */
+
 .narrow {
     max-width: 24rem;
 }
 
 .nightly-picker .nightly-time {
     max-width: 10rem;
-}
-
-.health {
-    max-width: 36rem;
 }
 
 .user-results {

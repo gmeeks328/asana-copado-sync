@@ -1,6 +1,7 @@
 /**
- * The "Get started" panel at the top of the Asana Sync Setup tab: the ordered checklist of what is
- * still missing, with the action that completes each step right in it, and the sync's health.
+ * The top of the Asana Sync Setup tab: four health tiles (sync, last poll, outbox, instant sync)
+ * that read the same on day one and day 100, and setup as a guided path of five stages, with the
+ * action that completes each step right in it. Once setup is done, it folds into one line.
  * Server side: AsanaSetupController (and AsanaMappingController.getAsanaProjects for the intake picker).
  */
 import { LightningElement, api } from 'lwc';
@@ -27,6 +28,32 @@ import getAsanaProjects from '@salesforce/apex/AsanaMappingController.getAsanaPr
 
 const OFF = 'off';
 const NONE = '';
+
+/** The setup stages, in order, and the server's step keys each one holds. */
+export const STAGES = [
+    {
+        key: 'connect',
+        label: 'Connect',
+        blurb: 'admin access, the Asana account and workspace',
+        steps: ['admin', 'connect', 'workspace'],
+    },
+    { key: 'map', label: 'Map', blurb: 'projects, statuses and fields', steps: ['projects', 'fields'] },
+    { key: 'schedule', label: 'Schedule', blurb: 'polling and the nightly check', steps: ['polling', 'nightly'] },
+    { key: 'golive', label: 'Go live', blurb: 'sync on, user access', steps: ['syncOn', 'access'] },
+    { key: 'extras', label: 'Extras', blurb: 'intake, instant sync', steps: ['intake', 'instant'], optional: true },
+];
+
+/** The stage a step belongs to; a step this version doesn't know goes to Extras. */
+export function stageOf(stepKey) {
+    const stage = STAGES.find((s) => s.steps.includes(stepKey));
+    return stage ? stage.key : 'extras';
+}
+
+const TILE_ICONS = {
+    ok: { name: 'utility:success', variant: 'success' },
+    warn: { name: 'utility:warning', variant: 'warning' },
+    off: { name: 'utility:clear', variant: '' },
+};
 
 export function reduceError(error) {
     if (!error) {
@@ -58,7 +85,8 @@ export default class AsanaGetStarted extends LightningElement {
     loading = true;
     busy = false;
     loadError;
-    expanded = true;
+    setupOpen = true;
+    selectedStage;
     showProblems = false;
     showLogs = false;
     status;
@@ -98,8 +126,8 @@ export default class AsanaGetStarted extends LightningElement {
         this.status = status;
         this.nightlyTime = toTimeValue(status.nightlyCheckTime) || toTimeValue('02:25');
         if (first) {
-            // Once there is nothing left to do the panel is noise, so it starts collapsed.
-            this.expanded = !this.allDone;
+            // Once there is nothing left to do, setup is noise, so it starts folded into one line.
+            this.setupOpen = !this.allDone;
         }
         this.dispatchEvent(new CustomEvent('statuschange', { detail: { status } }));
     }
@@ -154,8 +182,157 @@ export default class AsanaGetStarted extends LightningElement {
         return skipped ? `Setup complete · ${skipped} optional` : 'Setup complete';
     }
 
-    get toggleLabel() {
-        return this.expanded ? 'Hide' : 'Show';
+    // ------------------------------------------------------------------ stages
+
+    /** The first stage with a required step left; Extras once only optional ones are. */
+    get autoStageKey() {
+        const open = this.steps.find((s) => !s.done && !s.optional);
+        return open ? stageOf(open.key) : 'extras';
+    }
+
+    get currentStageKey() {
+        return this.selectedStage || this.autoStageKey;
+    }
+
+    get stages() {
+        const steps = this.steps;
+        const current = this.currentStageKey;
+        return STAGES.map((stage, index) => {
+            const own = steps.filter((s) => stageOf(s.key) === stage.key);
+            const doneCount = own.filter((s) => s.done).length;
+            const done = stage.optional
+                ? own.length > 0 && doneCount === own.length
+                : own.filter((s) => !s.optional).every((s) => s.done);
+            const isCurrent = stage.key === current;
+            let className = 'stage';
+            if (isCurrent) {
+                className += ' stage-current';
+            } else if (done) {
+                className += ' stage-done';
+            }
+            if (stage.optional) {
+                className += ' stage-optional';
+            }
+            return {
+                ...stage,
+                number: index + 1,
+                done,
+                isCurrent,
+                ariaCurrent: isCurrent ? 'step' : null,
+                className,
+                title: `${index + 1} · ${stage.label}${stage.optional ? ' (optional)' : ''}`,
+                summary: stage.optional ? `${stage.label} ${doneCount} of ${own.length}` : stage.label,
+                summaryIcon: done ? 'utility:check' : stage.optional ? 'utility:add' : 'utility:warning',
+            };
+        });
+    }
+
+    get currentStage() {
+        return this.stages.find((s) => s.isCurrent);
+    }
+
+    get stageHeading() {
+        const stage = this.currentStage;
+        return stage ? `Stage ${stage.number} of ${STAGES.length} · ${stage.label}` : '';
+    }
+
+    get stageSteps() {
+        const key = this.currentStageKey;
+        return this.steps.filter((s) => stageOf(s.key) === key);
+    }
+
+    get comingUp() {
+        const current = this.currentStage;
+        return this.stages.filter((s) => current && s.number > current.number && !s.done);
+    }
+
+    get hasComingUp() {
+        return this.comingUp.length > 0;
+    }
+
+    get nextStage() {
+        const current = this.currentStage;
+        return current ? this.stages[current.number] : undefined;
+    }
+
+    get nextStageLabel() {
+        return this.nextStage ? `Next: ${this.nextStage.label}` : '';
+    }
+
+    get setupClosable() {
+        return this.allDone;
+    }
+
+    // ------------------------------------------------------------------ health tiles
+
+    get tiles() {
+        const st = this.status || {};
+        const syncOn = this.syncEnabled;
+        const tiles = [];
+
+        tiles.push({
+            key: 'sync',
+            label: 'Sync',
+            value: syncOn ? 'On' : 'Off',
+            state: syncOn ? 'ok' : 'off',
+            hint: syncOn ? st.connectedAs || 'Connected' : this.allDone ? 'Paused' : 'Turns on in Go live',
+            action: syncOn ? 'Pause' : this.allDone ? 'Turn on' : null,
+        });
+
+        const nightly = st.nightlyCheckTime ? ` · nightly ${st.nightlyCheckTime}` : '';
+        tiles.push({
+            key: 'poll',
+            label: 'Last poll',
+            value: st.lastPoll || 'Never',
+            state: st.pollingIntervalMinutes && syncOn ? 'ok' : 'off',
+            hint: st.pollingIntervalMinutes ? `Polling ${this.pollingLabel}${nightly}` : 'Set up in Schedule',
+            action: syncOn ? 'Poll now' : null,
+        });
+
+        const failed = st.outboxFailed || 0;
+        const pending = st.outboxPending || 0;
+        let outbox;
+        if (failed) {
+            outbox = { value: `${failed} failed`, state: 'warn', hint: `${pending} waiting`, action: 'Review' };
+        } else if (pending) {
+            outbox = { value: `${pending} waiting`, state: 'ok', hint: 'Sends with the next sync', action: null };
+        } else {
+            outbox = { value: '0', state: syncOn ? 'ok' : 'off', hint: 'Nothing waiting', action: null };
+        }
+        tiles.push({ key: 'outbox', label: 'Outbox', ...outbox });
+
+        if (this.instantOn) {
+            tiles.push({
+                key: 'instant',
+                label: 'Instant sync',
+                value: 'On',
+                state: this.hasWebhookIssues ? 'warn' : 'ok',
+                hint: `${st.webhooksActive} of ${st.webhooksTotal} webhooks working`,
+                action: 'Check',
+            });
+        } else {
+            tiles.push({
+                key: 'instant',
+                label: 'Instant sync',
+                value: 'Not set up',
+                state: 'optional',
+                hint: 'Optional · changes in seconds',
+                action: 'Set up',
+            });
+        }
+
+        return tiles.map((tile) => {
+            const icon = TILE_ICONS[tile.state];
+            return {
+                ...tile,
+                className: `tile tile-${tile.state}`,
+                // only Pause/Turn on and Poll now change anything; looking is fine for read-only users
+                actionDisabled: tile.key === 'sync' || tile.key === 'poll' ? this.disabled : this.busy,
+                iconName: icon ? icon.name : null,
+                iconVariant: icon ? icon.variant : '',
+                iconLabel: tile.state === 'warn' ? 'Needs attention' : tile.state === 'ok' ? 'Working' : 'Off',
+            };
+        });
     }
 
     get disabled() {
@@ -306,8 +483,51 @@ export default class AsanaGetStarted extends LightningElement {
 
     // ------------------------------------------------------------------ actions
 
-    handleToggleExpanded() {
-        this.expanded = !this.expanded;
+    handleStageClick(event) {
+        this.selectedStage = event.currentTarget.dataset.key;
+        this.setupOpen = true;
+    }
+
+    handleNextStage() {
+        if (this.nextStage) {
+            this.selectedStage = this.nextStage.key;
+        }
+    }
+
+    handleEditSetup() {
+        this.setupOpen = true;
+    }
+
+    handleCloseSetup() {
+        this.setupOpen = false;
+        this.selectedStage = undefined;
+    }
+
+    handleShowMappings() {
+        this.dispatchEvent(new CustomEvent('showmappings'));
+    }
+
+    async handleTileAction(event) {
+        const key = event.currentTarget.dataset.key;
+        if (key === 'sync') {
+            const enabled = !this.syncEnabled;
+            await this.run(async () => {
+                this.apply(await setSyncEnabled({ enabled }));
+                return enabled ? 'Sync is on.' : 'Sync is paused. Nothing moves until you turn it back on.';
+            });
+        } else if (key === 'poll') {
+            await this.handleRunPoll();
+        } else if (key === 'outbox') {
+            this.showProblems = true;
+            this.showLogs = true;
+        } else if (key === 'instant') {
+            if (this.instantOn) {
+                await this.handleRefreshInstant();
+            } else {
+                this.selectedStage = 'extras';
+                this.setupOpen = true;
+            }
+        }
     }
 
     handleToggleProblems() {

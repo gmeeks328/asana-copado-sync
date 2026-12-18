@@ -126,6 +126,13 @@ async function click(el, selector) {
     await settle();
 }
 
+/** Opens a setup stage on the path, the way an admin clicks it. */
+async function openStage(el, key) {
+    await click(el, `.stage[data-key="${key}"]`);
+}
+
+const tileText = (el, key) => $(el, `.tile[data-key="${key}"] .tile-text`).textContent;
+
 async function change(el, selector, detail, target = {}) {
     const node = $(el, selector);
     Object.assign(node, target);
@@ -152,12 +159,23 @@ describe('c-asana-get-started', () => {
         el.addEventListener('lightning__showtoast', (event) => toasts.push(event.detail));
     }
 
-    it('lists every step in order, with the required ones counted', async () => {
+    it('lists every step in order across the five stages, with the required ones counted', async () => {
         const el = await render();
 
-        expect($$(el, '.checklist .step').map((s) => s.dataset.key)).toEqual(STEP_KEYS);
+        expect($$(el, '.stage').map((s) => s.dataset.key)).toEqual(['connect', 'map', 'schedule', 'golive', 'extras']);
+        expect($(el, '.stage-current').dataset.key).toBe('connect');
+        expect($(el, '.stage-heading').textContent).toContain('Stage 1 of 5 · Connect');
+        const seen = [];
+        let optional = 0;
+        for (const key of ['connect', 'map', 'schedule', 'golive', 'extras']) {
+            // eslint-disable-next-line no-await-in-loop
+            await openStage(el, key);
+            seen.push(...$$(el, '.checklist .step').map((s) => s.dataset.key));
+            optional += $$(el, '.optional-badge').length;
+        }
+        expect(seen).toEqual(STEP_KEYS);
+        expect(optional).toBe(3);
         expect($(el, '.progress-badge').label).toBe('0 of 8 steps done');
-        expect($$(el, '.optional-badge').length).toBe(3);
     });
 
     it('is complete without the optional steps and starts collapsed', async () => {
@@ -169,7 +187,8 @@ describe('c-asana-get-started', () => {
 
         expect($(el, '.progress-badge').label).toBe('Setup complete · 3 optional');
         expect($(el, '.checklist')).toBeNull();
-        expect($(el, '.sync-state').textContent).toBe('on');
+        expect($(el, '.setup-summary')).not.toBeNull();
+        expect(tileText(el, 'sync')).toBe('On');
         expect($(el, '.connected-as').textContent).toContain('Connected as Sync Bot');
     });
 
@@ -259,11 +278,12 @@ describe('c-asana-get-started', () => {
         );
         const el = await render();
         listen(el);
+        await openStage(el, 'schedule');
 
         await change(el, '.polling-picker lightning-combobox', { value: '15' });
         expect(setPolling).toHaveBeenLastCalledWith({ intervalMinutes: 15 });
         expect(toasts.pop().message).toBe('Polling Asana every 15 minutes.');
-        expect($(el, '.last-poll').textContent).toContain('every 15 minutes');
+        expect($(el, '.tile[data-key="poll"] .tile-hint').textContent).toContain('every 15 minutes');
 
         await change(el, '.polling-picker lightning-combobox', { value: 'off' });
         expect(setPolling).toHaveBeenLastCalledWith({ intervalMinutes: null });
@@ -280,6 +300,7 @@ describe('c-asana-get-started', () => {
         );
         const el = await render();
         listen(el);
+        await openStage(el, 'schedule');
 
         await change(el, '.nightly-time', { value: '03:05:00.000' });
         await click(el, '.nightly-save');
@@ -296,6 +317,7 @@ describe('c-asana-get-started', () => {
         runNightlyCheckNow.mockResolvedValue('job-2');
         const el = await render();
         expect($(el, '.run-poll-button').disabled).toBe(true);
+        await openStage(el, 'golive');
 
         await change(el, '.sync-toggle', {}, { checked: true });
         expect(setSyncEnabled).toHaveBeenCalledWith({ enabled: true });
@@ -311,6 +333,7 @@ describe('c-asana-get-started', () => {
         setSubtaskSync.mockImplementation(({ enabled }) => Promise.resolve(status({ subtasksEnabled: enabled })));
         const el = await render();
         listen(el);
+        await openStage(el, 'golive');
         expect($(el, '.subtask-toggle').checked).toBe(false);
 
         await change(el, '.subtask-toggle', {}, { checked: true });
@@ -327,6 +350,7 @@ describe('c-asana-get-started', () => {
         grantUserAccess.mockResolvedValue(1);
         const el = await render();
         listen(el);
+        await openStage(el, 'golive');
 
         const search = $(el, '.user-search');
         search.value = 'a';
@@ -352,6 +376,7 @@ describe('c-asana-get-started', () => {
     it('says when no users match', async () => {
         searchUsers.mockResolvedValue([]);
         const el = await render();
+        await openStage(el, 'golive');
 
         await click(el, '.user-search-button');
 
@@ -362,6 +387,7 @@ describe('c-asana-get-started', () => {
         getAsanaProjects.mockResolvedValue([{ value: '11', label: 'Copado Intake' }]);
         setIntakeProject.mockResolvedValue(status({ intakeProjectGid: '11', intakeProjectName: 'Copado Intake' }));
         const el = await render();
+        await openStage(el, 'extras');
 
         await click(el, '.load-intake-button');
         const picker = $(el, '.intake-picker lightning-combobox');
@@ -388,6 +414,7 @@ describe('c-asana-get-started', () => {
         disableInstantSync.mockResolvedValue(status({ syncEnabled: true }));
         const el = await render();
         listen(el);
+        await openStage(el, 'extras');
 
         await click(el, '.load-sites-button');
         expect($(el, '.site-picker').value).toBe('Asana_Webhooks');
@@ -411,6 +438,7 @@ describe('c-asana-get-started', () => {
     it('says when there is no Site to use', async () => {
         getSites.mockResolvedValue([]);
         const el = await render();
+        await openStage(el, 'extras');
 
         await click(el, '.load-sites-button');
         expect($(el, '.no-sites').textContent).toContain('Setup → Sites');
@@ -453,7 +481,123 @@ describe('c-asana-get-started', () => {
         await el.refresh();
         await settle();
 
-        expect($(el, '.sync-state').textContent).toBe('on');
+        expect(tileText(el, 'sync')).toBe('On');
+    });
+
+    it('shows the four health tiles, with icons and words, not color alone', async () => {
+        getStatus.mockResolvedValue(
+            status(
+                {
+                    syncEnabled: true,
+                    connectedAs: 'Sync Bot',
+                    lastPoll: '2 minutes ago',
+                    pollingIntervalMinutes: 5,
+                    nightlyCheckTime: '02:25',
+                    outboxFailed: 2,
+                    outboxPending: 1,
+                    problems: [],
+                },
+                STEP_KEYS.slice(0, 8),
+            ),
+        );
+        const el = await render();
+
+        expect($$(el, '.tile').map((t) => t.dataset.key)).toEqual(['sync', 'poll', 'outbox', 'instant']);
+        expect(tileText(el, 'poll')).toBe('2 minutes ago');
+        expect($(el, '.tile[data-key="poll"] .tile-hint').textContent).toContain('every 5 minutes · nightly 02:25');
+        expect(tileText(el, 'outbox')).toBe('2 failed');
+        expect($(el, '.tile[data-key="outbox"]').className).toContain('tile-warn');
+        expect($(el, '.tile[data-key="outbox"] lightning-icon').alternativeText).toBe('Needs attention');
+        expect(tileText(el, 'instant')).toBe('Not set up');
+        expect($(el, '.tile[data-key="instant"]').className).toContain('tile-optional');
+    });
+
+    it('acts from the tiles: pause the sync, review the outbox, set up instant sync', async () => {
+        getStatus.mockResolvedValue(
+            status(
+                {
+                    syncEnabled: true,
+                    outboxFailed: 1,
+                    problems: ['1 change failed'],
+                    recentLogs: [{ id: 'a1', happenedAt: 'now', direction: 'Push', status: 'Error', message: 'x' }],
+                },
+                STEP_KEYS.slice(0, 8),
+            ),
+        );
+        setSyncEnabled.mockImplementation(({ enabled }) =>
+            Promise.resolve(status({ syncEnabled: enabled }, STEP_KEYS.slice(0, 8))),
+        );
+        const el = await render();
+
+        await click(el, '.tile[data-key="outbox"] .tile-action');
+        expect($$(el, '.problem').length).toBe(1);
+        expect($(el, '.log-row')).not.toBeNull();
+
+        await click(el, '.tile[data-key="instant"] .tile-action');
+        expect($(el, '.stage-current').dataset.key).toBe('extras');
+        expect($(el, '.load-sites-button')).not.toBeNull();
+
+        await click(el, '.tile[data-key="sync"] .tile-action');
+        expect(setSyncEnabled).toHaveBeenCalledWith({ enabled: false });
+        expect(tileText(el, 'sync')).toBe('Off');
+    });
+
+    it('lets read-only users review the outbox but not pause the sync', async () => {
+        getStatus.mockResolvedValue(status({ canEdit: false, syncEnabled: true, outboxFailed: 1 }));
+        const el = await render();
+
+        expect($(el, '.tile[data-key="outbox"] .tile-action').disabled).toBe(false);
+        expect($(el, '.tile[data-key="sync"] .tile-action').disabled).toBe(true);
+    });
+
+    it('walks the path: next stage, coming up, and the stage with work left', async () => {
+        getStatus.mockResolvedValue(status({}, ['admin', 'connect', 'workspace']));
+        const el = await render();
+
+        expect($(el, '.stage-current').dataset.key).toBe('map');
+        expect($(el, '.stage[data-key="connect"]').className).toContain('stage-done');
+        expect($(el, '.stage[data-key="extras"]').className).toContain('stage-optional');
+        expect($(el, '.stage-current').getAttribute('aria-current')).toBe('step');
+        expect($$(el, '.coming-up-item').length).toBe(3);
+        expect($(el, '.next-stage-button').label).toBe('Next: Schedule');
+
+        await click(el, '.next-stage-button');
+        expect($(el, '.stage-current').dataset.key).toBe('schedule');
+        expect($$(el, '.checklist .step').map((s) => s.dataset.key)).toEqual(['polling', 'nightly']);
+
+        await openStage(el, 'extras');
+        expect($(el, '.next-stage-button')).toBeNull();
+        expect($(el, '.coming-up')).toBeNull();
+    });
+
+    it('sends the admin to the mappings from the Map stage', async () => {
+        getStatus.mockResolvedValue(status({}, ['admin', 'connect', 'workspace']));
+        const el = await render();
+        const handler = jest.fn();
+        el.addEventListener('showmappings', handler);
+
+        expect($$(el, '.show-mappings').length).toBe(2);
+        await click(el, '.show-mappings');
+
+        expect(handler).toHaveBeenCalled();
+    });
+
+    it('opens setup from the folded strip and folds it again', async () => {
+        getStatus.mockResolvedValue(status({ syncEnabled: true, problems: [] }, STEP_KEYS.slice(0, 8)));
+        const el = await render();
+
+        const chips = $$(el, '.summary-stage').map((c) => c.textContent.trim());
+        expect(chips).toEqual(['Connect', 'Map', 'Schedule', 'Go live', 'Extras 0 of 2']);
+
+        await click(el, '.expand-button');
+        expect($(el, '.setup')).not.toBeNull();
+        expect($(el, '.stage-current').dataset.key).toBe('extras');
+
+        await click(el, '.close-setup');
+        expect($(el, '.setup-summary')).not.toBeNull();
+
+        await click(el, '.summary-stage[data-key="schedule"]');
+        expect($(el, '.stage-current').dataset.key).toBe('schedule');
     });
 });
 

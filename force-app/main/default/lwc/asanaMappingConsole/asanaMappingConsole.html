@@ -38,7 +38,7 @@
 
                 <template lwc:if={noWorkspace}>
                     <div class="slds-notify slds-notify_alert slds-alert_warning no-workspace" role="alert">
-                        Connect Asana and choose the workspace in Get started first.
+                        Connect Asana and choose the workspace in the Connect stage of Setup first.
                     </div>
                 </template>
 
@@ -65,198 +65,238 @@
                     </p>
                 </template>
 
-                <template for:each={projectViews} for:item="project">
-                    <div key={project.key} class="slds-box slds-m-bottom_small project" data-key={project.key}>
-                        <div class="slds-grid slds-wrap slds-gutters_x-small slds-grid_vertical-align-end">
-                            <div class="slds-col picker">
-                                <template lwc:if={project.isNew}>
-                                    <lightning-combobox
-                                        class="asana-project-picker"
-                                        label="Asana project"
-                                        placeholder="Choose a project"
+                <div class="slds-grid slds-wrap split">
+                    <nav
+                        class="slds-col slds-size_1-of-1 slds-medium-size_1-of-3 project-nav"
+                        aria-label="Asana projects"
+                    >
+                        <ul>
+                            <template for:each={projectViews} for:item="project">
+                                <li key={project.key}>
+                                    <button
+                                        type="button"
+                                        class={project.navClass}
                                         data-key={project.key}
-                                        options={asanaProjectOptions}
-                                        value={project.projectGid}
-                                        disabled={disabled}
-                                        onchange={handleAsanaProjectChange}
-                                    ></lightning-combobox>
-                                </template>
-                                <template lwc:else>
-                                    <p class="slds-form-element__label">Asana project</p>
-                                    <p class="slds-text-title_bold project-name">{project.title}</p>
-                                </template>
-                            </div>
-                            <div class="slds-col picker">
-                                <lightning-combobox
-                                    class="copado-project-picker"
-                                    label="Copado project"
-                                    placeholder="Choose a project"
-                                    data-key={project.key}
-                                    options={copadoProjectOptions}
-                                    value={project.copadoProjectName}
-                                    disabled={disabled}
-                                    onchange={handleCopadoProjectChange}
-                                ></lightning-combobox>
-                            </div>
-                            <div class="slds-col picker">
-                                <lightning-combobox
-                                    class="source-picker"
-                                    label="Status comes from"
-                                    data-key={project.key}
-                                    options={sourceOptions}
-                                    value={project.statusSource}
-                                    disabled={disabled}
-                                    onchange={handleSourceChange}
-                                ></lightning-combobox>
-                            </div>
-                            <template lwc:if={project.fromField}>
-                                <div class="slds-col picker">
-                                    <lightning-combobox
-                                        class="status-field-picker"
-                                        label="Single-select field"
-                                        placeholder="Choose a field"
-                                        data-key={project.key}
-                                        options={project.enumFields}
-                                        value={project.statusFieldGid}
-                                        disabled={disabled}
-                                        onchange={handleStatusFieldChange}
-                                    ></lightning-combobox>
+                                        aria-current={project.ariaCurrent}
+                                        onclick={handleSelectProject}
+                                    >
+                                        <lightning-icon
+                                            icon-name={project.navIcon}
+                                            variant={project.navIconVariant}
+                                            size="xx-small"
+                                            alternative-text={project.navIconLabel}
+                                            class="slds-m-right_x-small slds-m-top_xxx-small"
+                                        ></lightning-icon>
+                                        <span class="nav-text">
+                                            <span class="nav-title">{project.title}</span>
+                                            <span class="nav-subtitle">{project.navSubtitle}</span>
+                                        </span>
+                                    </button>
+                                </li>
+                            </template>
+                        </ul>
+                        <lightning-button
+                            class="add-project slds-m-top_x-small"
+                            label="Add Asana project"
+                            icon-name="utility:add"
+                            disabled={saveDisabledForAdd}
+                            onclick={handleAddProject}
+                        ></lightning-button>
+                    </nav>
+                    <div class="slds-col slds-size_1-of-1 slds-medium-size_2-of-3 project-detail">
+                        <template lwc:if={hasProjects}>
+                            <template for:each={selectedProjects} for:item="project">
+                                <div key={project.key} class="project" data-key={project.key}>
+                                    <div class="slds-grid slds-wrap slds-gutters_x-small slds-grid_vertical-align-end">
+                                        <div class="slds-col picker">
+                                            <template lwc:if={project.isNew}>
+                                                <lightning-combobox
+                                                    class="asana-project-picker"
+                                                    label="Asana project"
+                                                    placeholder="Choose a project"
+                                                    data-key={project.key}
+                                                    options={asanaProjectOptions}
+                                                    value={project.projectGid}
+                                                    disabled={disabled}
+                                                    onchange={handleAsanaProjectChange}
+                                                ></lightning-combobox>
+                                            </template>
+                                            <template lwc:else>
+                                                <p class="slds-form-element__label">Asana project</p>
+                                                <p class="slds-text-title_bold project-name">{project.title}</p>
+                                            </template>
+                                        </div>
+                                        <div class="slds-col picker">
+                                            <lightning-combobox
+                                                class="copado-project-picker"
+                                                label="Copado project"
+                                                placeholder="Choose a project"
+                                                data-key={project.key}
+                                                options={copadoProjectOptions}
+                                                value={project.copadoProjectName}
+                                                disabled={disabled}
+                                                onchange={handleCopadoProjectChange}
+                                            ></lightning-combobox>
+                                        </div>
+                                        <div class="slds-col picker">
+                                            <lightning-combobox
+                                                class="source-picker"
+                                                label="Status comes from"
+                                                data-key={project.key}
+                                                options={sourceOptions}
+                                                value={project.statusSource}
+                                                disabled={disabled}
+                                                onchange={handleSourceChange}
+                                            ></lightning-combobox>
+                                        </div>
+                                        <template lwc:if={project.fromField}>
+                                            <div class="slds-col picker">
+                                                <lightning-combobox
+                                                    class="status-field-picker"
+                                                    label="Single-select field"
+                                                    placeholder="Choose a field"
+                                                    data-key={project.key}
+                                                    options={project.enumFields}
+                                                    value={project.statusFieldGid}
+                                                    disabled={disabled}
+                                                    onchange={handleStatusFieldChange}
+                                                ></lightning-combobox>
+                                            </div>
+                                        </template>
+                                        <div class="slds-col slds-grow-none">
+                                            <lightning-button-icon
+                                                class="remove-project"
+                                                icon-name="utility:delete"
+                                                alternative-text="Stop syncing this project"
+                                                title="Stop syncing this project"
+                                                data-key={project.key}
+                                                disabled={disabled}
+                                                onclick={handleRemoveProject}
+                                            ></lightning-button-icon>
+                                        </div>
+                                    </div>
+
+                                    <template lwc:if={project.loadingDetails}>
+                                        <p class="slds-m-top_small slds-text-body_small loading-details">
+                                            Reading the project from Asana...
+                                        </p>
+                                    </template>
+                                    <template lwc:if={project.detailsError}>
+                                        <div class="slds-m-top_small slds-text-color_error details-error">
+                                            {project.detailsError}
+                                            <lightning-button
+                                                class="slds-m-left_x-small"
+                                                variant="base"
+                                                label="Try again"
+                                                data-key={project.key}
+                                                onclick={handleReloadDetails}
+                                            ></lightning-button>
+                                        </div>
+                                    </template>
+                                    <template lwc:if={project.noEnumFields}>
+                                        <p class="slds-m-top_small slds-text-color_error no-enum-fields">
+                                            This project has no single-select field. Add one in Asana, or use sections.
+                                        </p>
+                                    </template>
+                                    <template lwc:if={project.noRows}>
+                                        <p class="slds-m-top_small slds-text-body_small no-rows">Nothing to map yet.</p>
+                                    </template>
+
+                                    <template lwc:if={project.rowViews.length}>
+                                        <table
+                                            class="slds-table slds-table_cell-buffer slds-table_bordered slds-m-top_small status-table"
+                                        >
+                                            <thead>
+                                                <tr class="slds-line-height_reset">
+                                                    <th scope="col">{project.valueLabel} in Asana</th>
+                                                    <th scope="col">Copado status</th>
+                                                    <th scope="col">Marks the task complete</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                <template for:each={project.rowViews} for:item="row">
+                                                    <tr key={row.rowKey} class="status-row">
+                                                        <td>{row.valueName}</td>
+                                                        <td>
+                                                            <lightning-combobox
+                                                                class="row-status"
+                                                                label="Copado status"
+                                                                variant="label-hidden"
+                                                                data-key={project.key}
+                                                                data-value={row.valueGid}
+                                                                options={statusOptions}
+                                                                value={row.copadoStatus}
+                                                                disabled={disabled}
+                                                                onchange={handleRowStatusChange}
+                                                            ></lightning-combobox>
+                                                        </td>
+                                                        <td>
+                                                            <lightning-input
+                                                                class="row-completes"
+                                                                type="checkbox"
+                                                                label="Marks the task complete"
+                                                                variant="label-hidden"
+                                                                data-key={project.key}
+                                                                data-value={row.valueGid}
+                                                                checked={row.completesTask}
+                                                                disabled={disabled}
+                                                                onchange={handleRowCompletesChange}
+                                                            ></lightning-input>
+                                                        </td>
+                                                    </tr>
+                                                </template>
+                                            </tbody>
+                                        </table>
+
+                                        <template lwc:if={project.extraViews.length}>
+                                            <details class="slds-m-top_small extras">
+                                                <summary class="slds-text-body_small">
+                                                    Other Copado statuses: where should the task go?
+                                                </summary>
+                                                <table
+                                                    class="slds-table slds-table_cell-buffer slds-table_bordered slds-m-top_x-small extra-table"
+                                                >
+                                                    <tbody>
+                                                        <template for:each={project.extraViews} for:item="extra">
+                                                            <tr key={extra.rowKey} class="extra-row">
+                                                                <td>{extra.copadoStatus}</td>
+                                                                <td>
+                                                                    <lightning-combobox
+                                                                        class="extra-target"
+                                                                        label="Move the task to"
+                                                                        variant="label-hidden"
+                                                                        data-key={project.key}
+                                                                        data-status={extra.copadoStatus}
+                                                                        options={project.targetOptions}
+                                                                        value={extra.valueGid}
+                                                                        disabled={disabled}
+                                                                        onchange={handleExtraChange}
+                                                                    ></lightning-combobox>
+                                                                </td>
+                                                            </tr>
+                                                        </template>
+                                                    </tbody>
+                                                </table>
+                                            </details>
+                                        </template>
+                                    </template>
+
+                                    <p class="slds-m-top_small slds-text-body_small slds-text-color_weak story-field">
+                                        {project.storyFieldLabel}
+                                    </p>
                                 </div>
                             </template>
-                            <div class="slds-col slds-grow-none">
-                                <lightning-button-icon
-                                    class="remove-project"
-                                    icon-name="utility:delete"
-                                    alternative-text="Stop syncing this project"
-                                    title="Stop syncing this project"
-                                    data-key={project.key}
-                                    disabled={disabled}
-                                    onclick={handleRemoveProject}
-                                ></lightning-button-icon>
-                            </div>
-                        </div>
-
-                        <template lwc:if={project.loadingDetails}>
-                            <p class="slds-m-top_small slds-text-body_small loading-details">
-                                Reading the project from Asana...
+                        </template>
+                        <template lwc:else>
+                            <p class="slds-text-body_small slds-text-color_weak no-projects">
+                                No projects sync yet. Add the first Asana project on the left.
                             </p>
                         </template>
-                        <template lwc:if={project.detailsError}>
-                            <div class="slds-m-top_small slds-text-color_error details-error">
-                                {project.detailsError}
-                                <lightning-button
-                                    class="slds-m-left_x-small"
-                                    variant="base"
-                                    label="Try again"
-                                    data-key={project.key}
-                                    onclick={handleReloadDetails}
-                                ></lightning-button>
-                            </div>
-                        </template>
-                        <template lwc:if={project.noEnumFields}>
-                            <p class="slds-m-top_small slds-text-color_error no-enum-fields">
-                                This project has no single-select field. Add one in Asana, or use sections.
-                            </p>
-                        </template>
-                        <template lwc:if={project.noRows}>
-                            <p class="slds-m-top_small slds-text-body_small no-rows">Nothing to map yet.</p>
-                        </template>
-
-                        <template lwc:if={project.rowViews.length}>
-                            <table
-                                class="slds-table slds-table_cell-buffer slds-table_bordered slds-m-top_small status-table"
-                            >
-                                <thead>
-                                    <tr class="slds-line-height_reset">
-                                        <th scope="col">{project.valueLabel} in Asana</th>
-                                        <th scope="col">Copado status</th>
-                                        <th scope="col">Marks the task complete</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    <template for:each={project.rowViews} for:item="row">
-                                        <tr key={row.rowKey} class="status-row">
-                                            <td>{row.valueName}</td>
-                                            <td>
-                                                <lightning-combobox
-                                                    class="row-status"
-                                                    label="Copado status"
-                                                    variant="label-hidden"
-                                                    data-key={project.key}
-                                                    data-value={row.valueGid}
-                                                    options={statusOptions}
-                                                    value={row.copadoStatus}
-                                                    disabled={disabled}
-                                                    onchange={handleRowStatusChange}
-                                                ></lightning-combobox>
-                                            </td>
-                                            <td>
-                                                <lightning-input
-                                                    class="row-completes"
-                                                    type="checkbox"
-                                                    label="Marks the task complete"
-                                                    variant="label-hidden"
-                                                    data-key={project.key}
-                                                    data-value={row.valueGid}
-                                                    checked={row.completesTask}
-                                                    disabled={disabled}
-                                                    onchange={handleRowCompletesChange}
-                                                ></lightning-input>
-                                            </td>
-                                        </tr>
-                                    </template>
-                                </tbody>
-                            </table>
-
-                            <template lwc:if={project.extraViews.length}>
-                                <details class="slds-m-top_small extras">
-                                    <summary class="slds-text-body_small">
-                                        Other Copado statuses: where should the task go?
-                                    </summary>
-                                    <table
-                                        class="slds-table slds-table_cell-buffer slds-table_bordered slds-m-top_x-small extra-table"
-                                    >
-                                        <tbody>
-                                            <template for:each={project.extraViews} for:item="extra">
-                                                <tr key={extra.rowKey} class="extra-row">
-                                                    <td>{extra.copadoStatus}</td>
-                                                    <td>
-                                                        <lightning-combobox
-                                                            class="extra-target"
-                                                            label="Move the task to"
-                                                            variant="label-hidden"
-                                                            data-key={project.key}
-                                                            data-status={extra.copadoStatus}
-                                                            options={project.targetOptions}
-                                                            value={extra.valueGid}
-                                                            disabled={disabled}
-                                                            onchange={handleExtraChange}
-                                                        ></lightning-combobox>
-                                                    </td>
-                                                </tr>
-                                            </template>
-                                        </tbody>
-                                    </table>
-                                </details>
-                            </template>
-                        </template>
-
-                        <p class="slds-m-top_small slds-text-body_small slds-text-color_weak story-field">
-                            {project.storyFieldLabel}
-                        </p>
                     </div>
-                </template>
-
-                <lightning-button
-                    class="add-project"
-                    label="Add Asana project"
-                    icon-name="utility:add"
-                    disabled={saveDisabledForAdd}
-                    onclick={handleAddProject}
-                ></lightning-button>
+                </div>
 
                 <!-- fields -->
-                <h3 class="slds-text-heading_small slds-m-top_large slds-m-bottom_x-small">Fields</h3>
+                <h3 class="slds-text-heading_small slds-m-top_large slds-m-bottom_x-small">Fields kept in step</h3>
                 <template lwc:if={fieldsSuggested}>
                     <div
                         class="slds-notify slds-notify_alert slds-alert_info slds-m-bottom_small suggested"

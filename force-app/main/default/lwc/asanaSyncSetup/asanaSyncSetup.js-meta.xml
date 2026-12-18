@@ -3,7 +3,7 @@
     <apiVersion>64.0</apiVersion>
     <isExposed>true</isExposed>
     <masterLabel>Asana Sync Setup</masterLabel>
-    <description>The Asana Sync Setup tab: the Get started checklist and the mappings.</description>
+    <description>The Asana Sync Setup tab: health tiles, guided setup and the mappings.</description>
     <targets>
         <target>lightning__Tab</target>
     </targets>

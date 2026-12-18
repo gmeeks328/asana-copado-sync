@@ -19,3 +19,74 @@
 .field-table td {
     vertical-align: middle;
 }
+
+/* ---------------------------------------------------------------- split view */
+
+.split {
+    border: 1px solid #e5e5e5;
+    border-radius: 0.5rem;
+    overflow: hidden;
+}
+
+.project-nav {
+    background: #fafaf9;
+    border-right: 1px solid #e5e5e5;
+    padding: 0.5rem;
+}
+
+@media (max-width: 48em) {
+    .project-nav {
+        border-right: 0;
+        border-bottom: 1px solid #e5e5e5;
+    }
+}
+
+.project-nav-item {
+    display: flex;
+    align-items: flex-start;
+    width: 100%;
+    text-align: left;
+    padding: 0.5rem 0.625rem;
+    margin-bottom: 0.125rem;
+    border: 0;
+    border-radius: 0.25rem;
+    background: none;
+    cursor: pointer;
+}
+
+.project-nav-item:hover {
+    background: #f3f3f3;
+}
+
+.project-nav-item:focus-visible {
+    outline: 2px solid #0b5cab;
+    outline-offset: -2px;
+}
+
+.project-nav-item_selected,
+.project-nav-item_selected:hover {
+    background: #eef4ff;
+    box-shadow: inset 3px 0 0 #0b5cab;
+}
+
+.nav-text {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.nav-title {
+    font-weight: 700;
+    color: #181818;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.nav-subtitle {
+    font-size: 0.75rem;
+    color: #5c5c5c;
+}
+
+.project-detail {
+    padding: 0.75rem 1rem 1rem;
+}
