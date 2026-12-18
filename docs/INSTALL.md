@@ -30,10 +30,10 @@ Copy it: Asana shows it once.
 Log into the org as an admin, open the install link and choose **Install for Admins Only**. You give
 users access later, from the tab.
 
-| Org | Install link (version 0.1.0) |
+| Org | Install link (version 0.2.0) |
 |---|---|
-| Production or Developer Edition | https://login.salesforce.com/packaging/installPackage.apexp?p0=04tgL000000pUFNQA2 |
-| Sandbox | https://test.salesforce.com/packaging/installPackage.apexp?p0=04tgL000000pUFNQA2 |
+| Production or Developer Edition | https://login.salesforce.com/packaging/installPackage.apexp?p0=04tgL000000plxlQAA |
+| Sandbox | https://test.salesforce.com/packaging/installPackage.apexp?p0=04tgL000000plxlQAA |
 
 It is an **unlocked package**: every component can be seen and changed in your org.
 
@@ -41,6 +41,8 @@ It is an **unlocked package**: every component can be seen and changed in your o
   mappings, Asana token, schedules and sync history stay. Upgrading replaces the package's own
   components with the new version's, so changes made directly to them are lost; add your own
   components alongside instead (see [Packaging](PACKAGING.md#what-customers-should-know-about-customizing)).
+  If the install stops because scheduled Apex jobs are pending, set polling and the nightly check
+  to **Off** on the Asana Sync Setup tab, install, then schedule them again.
 - **Installing from source** instead: from a checkout of the repository, run
   `sf project deploy start --source-dir force-app --target-org <your org>`. The result is the same,
   without upgrades by link.

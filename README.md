@@ -94,10 +94,10 @@ scripts/release.sh <dev hub alias> --promote <04t version id>
 
 Phase 1 (tasks ↔ user stories, the setup tab, the story panel and the docs), Phase 2 (subtasks ↔
 user story tasks) and Phase 3 (single-select fields ↔ sprints and releases) are built, their tests
-pass, and each has been checked end to end in a sandbox. Version **0.1.0** is released as an
-unlocked package (no namespace, Copado Deployer 27.26 or later): install links are in
-[docs/INSTALL.md](docs/INSTALL.md#1-install-the-package). Version **0.2.0** (instant sync) is built
-and checked end to end in a sandbox, and not yet released as a package version.
+pass, and each has been checked end to end in a sandbox. Version **0.2.0** (instant sync and the
+Asana Links card) is released as an unlocked package (no namespace, Copado Deployer 27.26 or
+later): install links are in [docs/INSTALL.md](docs/INSTALL.md#1-install-the-package). It upgrades
+0.1.0 in place.
 
 Possible next steps:
 
