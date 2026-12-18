@@ -10,7 +10,8 @@ private class AsanaSetupControllerTest {
         'nightly',
         'syncOn',
         'access',
-        'intake'
+        'intake',
+        'instant'
     };
 
     @IsTest
@@ -32,6 +33,9 @@ private class AsanaSetupControllerTest {
         Assert.isFalse(stepNamed(status, 'syncOn').done);
         Assert.isTrue(stepNamed(status, 'access').optional);
         Assert.isTrue(stepNamed(status, 'intake').optional);
+        Assert.isTrue(stepNamed(status, 'instant').optional);
+        Assert.isFalse(stepNamed(status, 'instant').done);
+        Assert.isNull(status.instantSyncSite);
         Assert.isFalse(status.syncEnabled);
         Assert.areEqual(AsanaSetupController.POLLING_INTERVALS, status.pollingIntervals);
     }
@@ -295,6 +299,88 @@ private class AsanaSetupControllerTest {
             }
         }
         return null;
+    }
+
+    @IsTest
+    static void instantSyncStatusCountsHealthyWebhooks() {
+        AsanaSyncConfig cfg = AsanaTestFactory.config();
+        cfg.instantSyncSite = 'Asana Webhooks';
+        cfg.instantSyncUrl = 'https://example.my.salesforce-sites.com';
+        Datetime rang = Datetime.now().addMinutes(-2);
+        insert new List<Asana_Project_State__c>{
+            new Asana_Project_State__c(
+                Project_Gid__c = AsanaTestFactory.PROJECT_GID,
+                Webhook_Status__c = AsanaWebhooks.ACTIVE,
+                Last_Ring_At__c = rang
+            ),
+            new Asana_Project_State__c(
+                Project_Gid__c = AsanaTestFactory.INTAKE_GID,
+                Webhook_Status__c = AsanaWebhooks.FAILED + ': handshake refused'
+            )
+        };
+        AsanaSetupController.SetupStatus status = new AsanaSetupController.SetupStatus();
+
+        AsanaSetupController.addInstantSync(cfg, status);
+
+        Assert.areEqual('Asana Webhooks', status.instantSyncSite);
+        Assert.areEqual(2, status.webhooksTotal);
+        Assert.areEqual(1, status.webhooksActive);
+        Assert.areEqual(1, status.webhookIssues.size());
+        Assert.isTrue(status.webhookIssues[0].contains('handshake refused'), status.webhookIssues[0]);
+        Assert.areEqual(rang.format(), status.lastRing);
+        Assert.isFalse(AsanaSetupController.steps(cfg, status)[10].done, 'One webhook is not working.');
+    }
+
+    @IsTest
+    static void instantSyncNeedsTheSyncOnAndAKnownSite() {
+        AsanaTestFactory.config().syncEnabled = false;
+        try {
+            AsanaSetupController.enableInstantSync('Asana Webhooks');
+            Assert.fail('turned on with the sync off');
+        } catch (AuraHandledException e) {
+            Assert.isTrue(e.getMessage().contains('sync is off'), e.getMessage());
+        }
+        AsanaTestFactory.config();
+        try {
+            AsanaSetupController.enableInstantSync('No Such Site ' + Crypto.getRandomInteger());
+            Assert.fail('turned on with an unknown site');
+        } catch (AuraHandledException e) {
+            Assert.isTrue(e.getMessage().contains('was not found'), e.getMessage());
+        }
+    }
+
+    @IsTest
+    static void sitesCanBeListed() {
+        // Sites are org setup, visible to tests: every active one with a URL must be offered.
+        Integer withUrl = 0;
+        for (Site site : [SELECT Id FROM Site WHERE Status = 'Active' AND GuestUserId != NULL]) {
+            String shortId = AsanaSetupController.shortId(site.Id);
+            for (SiteDetail detail : [SELECT SecureUrl FROM SiteDetail WHERE DurableId = :shortId]) {
+                if (String.isNotBlank(detail.SecureUrl)) {
+                    withUrl++;
+                }
+            }
+        }
+        Assert.areEqual(withUrl, AsanaSetupController.getSites().size());
+        Assert.areEqual(15, AsanaSetupController.shortId(UserInfo.getUserId()).length());
+    }
+
+    @IsTest
+    static void instantSyncCanBeTurnedOff() {
+        upsert new Asana_Integration_Settings__c(
+            SetupOwnerId = UserInfo.getOrganizationId(),
+            Instant_Sync_Site__c = 'Asana Webhooks',
+            Instant_Sync_Url__c = 'https://example.my.salesforce-sites.com'
+        );
+        AsanaSetupController.pollingMinutesOverride = new List<Integer>();
+        AsanaSetupController.nightlyCheckTimeOverride = '';
+
+        Test.startTest();
+        AsanaSetupController.SetupStatus status = AsanaSetupController.disableInstantSync();
+        Test.stopTest();
+
+        Assert.isNull(status.instantSyncSite);
+        Assert.isNull(Asana_Integration_Settings__c.getOrgDefaults().Instant_Sync_Site__c);
     }
 
     private static AsanaSetupController.Step stepNamed(AsanaSetupController.SetupStatus status, String key) {

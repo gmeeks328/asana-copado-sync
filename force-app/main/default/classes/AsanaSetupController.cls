@@ -52,6 +52,7 @@ public with sharing class AsanaSetupController {
         status.outboxPending = [SELECT COUNT() FROM Asana_Outbox__c WHERE Status__c = :AsanaOutbox.PENDING];
         status.outboxFailed = [SELECT COUNT() FROM Asana_Outbox__c WHERE Status__c = :AsanaOutbox.FAILED];
         status.problems = AsanaSetup.checkConfig();
+        addInstantSync(cfg, status);
         status.steps = steps(cfg, status);
         status.recentLogs = recentLogs();
         return status;
@@ -291,6 +292,129 @@ public with sharing class AsanaSetupController {
         return AsanaSetup.runNightlyCheckNow();
     }
 
+    // ------------------------------------------------------------------ instant sync
+
+    /** Active Sites with a guest user: any of them can receive the Asana webhooks. */
+    @AuraEnabled
+    public static List<Option> getSites() {
+        requireEdit();
+        List<Site> sites = [
+            SELECT Id, Name, MasterLabel, SiteType
+            FROM Site
+            WHERE Status = 'Active' AND GuestUserId != NULL
+            ORDER BY MasterLabel
+        ];
+        Map<String, String> urls = siteUrls(sites);
+        List<Option> result = new List<Option>();
+        for (Site site : sites) {
+            String url = urls.get(shortId(site.Id));
+            if (url != null) {
+                result.add(new Option(site.Name, site.MasterLabel + ' (' + url + ')'));
+            }
+        }
+        return result;
+    }
+
+    /**
+     * Turns instant sync on with a Site: its guest user may call the webhook receiver (nothing
+     * else), the Automated Process user may use the Asana credential (the poll a webhook starts
+     * runs as that user), and the webhooks are registered in the background within seconds.
+     */
+    @AuraEnabled
+    public static SetupStatus enableInstantSync(String siteName) {
+        requireEdit();
+        requireSyncOn();
+        List<Site> sites = [
+            SELECT Id, Name, GuestUserId
+            FROM Site
+            WHERE Name = :siteName AND Status = 'Active'
+            LIMIT 1
+        ];
+        String url = sites.isEmpty() ? null : siteUrls(sites).get(shortId(sites[0].Id));
+        if (url == null || sites[0].GuestUserId == null) {
+            throw readable('Site "' + siteName + '" was not found, is not active, or has no public URL.');
+        }
+        List<User> automation = [SELECT Id FROM User WHERE UserType = 'AutomatedProcess' LIMIT 1];
+        if (automation.isEmpty()) {
+            throw readable('The Automated Process user was not found.');
+        }
+        try {
+            AsanaSetup.assignPermissionSet(AsanaWebhooks.GUEST_PERMISSION_SET, new List<Id>{ sites[0].GuestUserId });
+            AsanaSetup.assignPermissionSet(AsanaWebhooks.AUTOMATION_PERMISSION_SET, new List<Id>{ automation[0].Id });
+            AsanaWebhooks.enable(sites[0].Name, url);
+        } catch (Exception e) {
+            throw readable('Could not turn instant sync on: ' + e.getMessage());
+        }
+        return getStatus();
+    }
+
+    /** Turns instant sync off; the scheduled poll goes on as before. */
+    @AuraEnabled
+    public static SetupStatus disableInstantSync() {
+        requireEdit();
+        try {
+            AsanaWebhooks.disable();
+        } catch (Exception e) {
+            throw readable('Could not turn instant sync off: ' + e.getMessage());
+        }
+        return getStatus();
+    }
+
+    // SiteDetail.DurableId is the Site's 15-character Id, so both sides are matched on that.
+    @TestVisible
+    private static String shortId(Id recordId) {
+        return String.valueOf(recordId).left(15);
+    }
+
+    private static Map<String, String> siteUrls(List<Site> sites) {
+        Set<String> ids = new Set<String>();
+        for (Site site : sites) {
+            ids.add(shortId(site.Id));
+        }
+        Map<String, String> result = new Map<String, String>();
+        for (SiteDetail detail : [SELECT DurableId, SecureUrl FROM SiteDetail WHERE DurableId IN :ids]) {
+            if (String.isNotBlank(detail.SecureUrl)) {
+                result.put(detail.DurableId.left(15), detail.SecureUrl.removeEnd('/'));
+            }
+        }
+        return result;
+    }
+
+    @TestVisible
+    private static void addInstantSync(AsanaSyncConfig cfg, SetupStatus status) {
+        status.instantSyncSite = cfg.instantSyncSite;
+        status.instantSyncUrl = cfg.instantSyncUrl;
+        if (!cfg.instantSyncOn()) {
+            return;
+        }
+        List<String> polled = cfg.pollProjectGids();
+        status.webhooksTotal = polled.size();
+        Map<String, Asana_Project_State__c> byGid = new Map<String, Asana_Project_State__c>();
+        for (Asana_Project_State__c s : [
+            SELECT Project_Gid__c, Webhook_Status__c, Last_Ring_At__c
+            FROM Asana_Project_State__c
+            WHERE Project_Gid__c IN :polled
+        ]) {
+            byGid.put(s.Project_Gid__c, s);
+        }
+        Datetime lastRing;
+        for (String gid : polled) {
+            Asana_Project_State__c s = byGid.get(gid);
+            String webhookStatus = s == null ? null : s.Webhook_Status__c;
+            if (webhookStatus == AsanaWebhooks.ACTIVE) {
+                status.webhooksActive++;
+            } else {
+                status.webhookIssues.add(
+                    'Project ' + gid + ': ' + (webhookStatus == null ? 'no webhook yet' : webhookStatus)
+                );
+            }
+            if (s != null && s.Last_Ring_At__c != null && (lastRing == null || s.Last_Ring_At__c > lastRing)) {
+                lastRing = s.Last_Ring_At__c;
+            }
+        }
+        status.lastRing = lastRing == null ? null : lastRing.format();
+    }
+
     // ------------------------------------------------------------------ the checklist
 
     @TestVisible
@@ -395,6 +519,19 @@ public with sharing class AsanaSetupController {
                     '"Send to Asana". The rule names the story in the task\'s "Copado Story" field or at the start of its ' +
                     'name; the sync then links the task and moves it to the story\'s project. The admin guide walks ' +
                     'through the rule.',
+                true
+            )
+        );
+        result.add(
+            step(
+                'instant',
+                'Instant sync (optional)',
+                status.instantSyncSite != null &&
+                    status.webhooksTotal > 0 &&
+                    status.webhooksActive == status.webhooksTotal,
+                'Asana changes reach Copado within seconds instead of at the next poll. Needs a Salesforce Site (Setup -> ' +
+                    'Sites): Asana calls its public URL, which can only ring the sync. The scheduled poll stays as the ' +
+                    'safety net. The admin guide explains what the Site\'s guest user can and cannot do.',
                 true
             )
         );
@@ -633,6 +770,19 @@ public with sharing class AsanaSetupController {
         public List<Step> steps = new List<Step>();
         @AuraEnabled
         public List<LogView> recentLogs = new List<LogView>();
+        /** Instant sync: the Site receiving Asana webhooks, or null when it is off. */
+        @AuraEnabled
+        public String instantSyncSite;
+        @AuraEnabled
+        public String instantSyncUrl;
+        @AuraEnabled
+        public Integer webhooksActive = 0;
+        @AuraEnabled
+        public Integer webhooksTotal = 0;
+        @AuraEnabled
+        public List<String> webhookIssues = new List<String>();
+        @AuraEnabled
+        public String lastRing;
     }
 
     public class Step {

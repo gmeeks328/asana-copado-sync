@@ -13,14 +13,15 @@ Each task in a synced Asana project has a Copado user story, and the two share:
 - any other fields your admin mapped.
 
 A change on either side reaches the other: from Copado usually within seconds, from Asana within a
-few minutes (at the next scheduled sync).
+few minutes (at the next scheduled sync), or within seconds if your admin turned on instant sync.
 
 Each task also shows its story number and status in a **Copado Story** field, and has a link to the
 story in its attachments.
 
 ## Working in Asana
 
-- **New task:** create it in a synced project. A user story is created for it at the next sync.
+- **New task:** create it in a synced project. A user story is created for it at the next sync (or
+  within seconds, with instant sync).
 - **Status:** move the task to another section (or change its status field). The story follows.
 - **Done:** completing the task gives the story the status your admin chose for completed work.
 
@@ -49,6 +50,21 @@ task and the story gets that sprint; set the story's sprint in Copado and the ta
 A new option used in Asana creates the sprint in Copado, and a new sprint in Copado adds an option.
 Renaming a sprint in Copado renames its option; renaming an option in Asana renames the sprint
 overnight. Dates, status and the other sprint details stay in Copado.
+
+## Asana Links on a user story
+
+The **Asana Links** card keeps both sides of a story's work in one place:
+
+- **Task** opens the story's Asana task in a new tab.
+- **User Story Tasks** lists every Copado task on the story with its status. The name opens the
+  task in Copado; the arrow beside it opens its Asana subtask in a new tab. Completed tasks have a
+  check, and tasks that are only in Copado say *not in Asana*. The oldest task comes first, as in
+  the related list, which **View all** opens.
+- **New task** opens a new User Story Task with the story filled in. If subtasks sync with Copado
+  tasks, the sync adds it to Asana too.
+
+The card reloads when you come back to the tab, or click its refresh button. It shows the story's
+tasks even when the story isn't linked to Asana.
 
 ## The Asana panel on a user story
 

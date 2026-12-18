@@ -8,6 +8,9 @@ takes clicks, not a command line.
   projects. Title, description, status (a section or a single-select field), assignee and any
   mapped custom field all sync. Polling runs every few minutes, and a nightly check repairs
   anything a poll missed.
+- **Instant sync** (optional): Asana webhooks bring Asana changes into Copado within seconds,
+  through a Salesforce Site that can only ring the sync (signed calls, no record access). Polling
+  stays as the safety net.
 - **Copado → Asana:** story edits reach the task within seconds. The task also gets a
   **Copado Story** field (story number and status) and a link back to the story.
 - **Stories that start in Copado:** "Send to Asana" works with Asana's own Salesforce rule. The
@@ -18,8 +21,10 @@ takes clicks, not a command line.
 - **Sprints and releases** (optional): an Asana single-select field mapped to the story's Sprint
   or Release makes each option a Copado record. Options and records are created and renamed both
   ways, and picking an option sets the story's lookup.
-- **On every user story:** an **Asana** panel shows the linked task, the sync state and the
-  history, with **Sync now** and **Send to Asana** buttons.
+- **On every user story:** an **Asana Links** card links straight to the task and lists the
+  story's User Story Tasks, each linked to Copado and to its Asana subtask, with **New task**; an
+  **Asana** panel shows the linked task, the sync state and the history, with
+  **Sync now** and **Send to Asana** buttons.
 
 ## Documentation
 
@@ -91,5 +96,13 @@ Phase 1 (tasks ↔ user stories, the setup tab, the story panel and the docs), P
 user story tasks) and Phase 3 (single-select fields ↔ sprints and releases) are built, their tests
 pass, and each has been checked end to end in a sandbox. Version **0.1.0** is released as an
 unlocked package (no namespace, Copado Deployer 27.26 or later): install links are in
-[docs/INSTALL.md](docs/INSTALL.md#1-install-the-package). Next: epics (Copado epics have
-auto-numbered names, so they need a different design).
+[docs/INSTALL.md](docs/INSTALL.md#1-install-the-package). Version **0.2.0** (instant sync) is built
+and checked end to end in a sandbox, and not yet released as a package version.
+
+Possible next steps:
+
+- **Epics.** Copado epics have auto-numbered names, so they need a different design.
+- **Instant sync without a Site.** Copado's own event relay, which Copado Connect uses for Jira
+  webhooks, could replace the Site if it can answer Asana's webhook handshake. That is not confirmed
+  yet; the receiver would stay the same, with the relay's events ringing the sync instead of the
+  Site.

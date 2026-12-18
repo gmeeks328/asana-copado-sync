@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Handshake_Open_Until__c</fullName>
+    <description>Instant sync accepts a webhook handshake for this project only until this time, which registration sets a few minutes ahead. This stops anyone else replacing the webhook secret.</description>
+    <label>Handshake Open Until</label>
+    <required>false</required>
+    <type>DateTime</type>
+</CustomField>

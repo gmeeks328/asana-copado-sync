@@ -9,6 +9,7 @@ with [INSTALL.md](INSTALL.md). For what Copado users see, read [USER-GUIDE.md](U
 Asana ── poll (tasks modified since the last poll) ─────────────▶ Copado user stories
       ◀─ outbox (changed Copado fields, sent right away or at the next poll) ─┘
 nightly check: re-reads every task, repairs drift in both directions, clears old log rows
+optional instant sync: an Asana webhook starts the poll the moment a project changes
 ```
 
 - **Asana to Copado.** On each poll the sync reads the tasks modified since the last poll in every
@@ -32,6 +33,9 @@ With **Subtasks ↔ Copado tasks** switched on, each linked story's first-level 
 sync with its Copado user story tasks: see [Subtasks](#subtasks). Single-select fields mapped to
 **Sprint** or **Release** keep Copado's sprints and releases in step with their options: see
 [Sprints and releases](#sprints-and-releases).
+
+With [instant sync](#instant-sync-optional) on, Asana changes reach Copado within seconds instead
+of at the next poll.
 
 Polling and the nightly check run as the admin who scheduled them. If that user is deactivated, the
 jobs stop: schedule them again from the tab as another admin.
@@ -106,6 +110,8 @@ cannot be deleted from Apex). Removed records are ignored by the sync.
 | **Asana Sync Admin** | Admins who set up and support the sync | The setup tab, the Asana credential, the sync log and outbox, edit access to the story's Asana fields. Their changes are sent right away. |
 | **Asana User** | Copado users who work with Asana | Use of the Asana credential (they never see the token): their changes are sent right away. The Asana panel, Sync now and Send to Asana. |
 | **Asana Viewer** | Anyone else who should see the Asana link | The Asana panel and sync history, read-only. Their changes reach Asana at the next poll. |
+| **Asana Sync Automation** | The Automated Process user (given by instant sync) | Use of the Asana credential, for the polls instant sync starts. Nothing else. |
+| **Asana Webhook Guest** | The instant sync Site's guest user (given by instant sync) | Calling the webhook receiver and publishing its event. No record access. |
 
 Users without any of these can still edit stories: their changes reach Asana at the next poll.
 
@@ -213,6 +219,69 @@ story, the sync skips it, logs why, and you can delete it in Asana.
 The Asana panel offers **Send to Asana** only when an intake project is chosen and the user can edit
 *Asana Intake* (Asana User or Asana Sync Admin).
 
+## Instant sync (optional)
+
+Without it, Asana changes reach Copado at the next poll (every few minutes). With **instant sync**,
+Asana tells Salesforce the moment a synced project changes, and the change is in Copado within
+seconds (in testing, 4 to 10 seconds from an edit in Asana to the story).
+
+```
+Asana webhook ─▶ Salesforce Site (public URL) ─▶ "a project changed" event ─▶ poll now ─▶ Copado
+```
+
+It needs a **Salesforce Site**: a public URL Asana can call. Some security teams prefer not to add
+one, which is why instant sync is optional; everything else works the same without it.
+
+### What the Site can do
+
+Very little, by design. The Site's guest user gets the **Asana Webhook Guest** permission set,
+which allows exactly two things: calling the webhook receiver, and publishing the internal
+*Asana Webhook* event. It cannot read or change any record.
+
+- **A call is only a doorbell.** The receiver never applies what the call says. It only starts a
+  poll, which reads Asana through the normal credential and applies changes exactly as a scheduled
+  poll does. A forged call can at most make the sync poll early.
+- **Calls are signed.** When a webhook is registered, Asana and Salesforce agree on a secret (Asana's
+  handshake). Every later call carries a signature made with that secret; calls with a missing or
+  wrong signature are refused (401) and start nothing. The secret is stored in a field no user can
+  see, and is only accepted during the 10 minutes after the sync registers the webhook.
+- **Only synced projects.** A call for any other project is refused (410, which also tells Asana to
+  drop that webhook).
+
+The poll a ring starts runs as Salesforce's **Automated Process** user, which gets the **Asana
+Sync Automation** permission set: use of the Asana credential and nothing else.
+
+### Turning it on
+
+1. Create a Site: **Setup → Sites**. If Salesforce asks, register a Sites domain first. Then
+   **New**: any label (for example *Asana Webhooks*), any active home page (the default is fine), and
+   **Active** checked. You don't need to change anything else, and you don't need to give the guest
+   user any access yourself.
+2. In **Asana Sync Setup** → **Get started** → **Instant sync**, choose **Set up instant sync**, pick
+   the Site, and choose **Turn on instant sync**. The sync gives the two users their permission
+   sets and registers one Asana webhook per synced project (the intake project included). This
+   takes a few seconds; **Refresh** shows the result: *N of N project webhooks working*.
+3. Keep polling scheduled. It is the safety net for anything a webhook misses. You can make it less
+   frequent (every 30 or 60 minutes) once instant sync works.
+
+Mapping a new project or removing one needs nothing extra: the nightly check adds or removes its
+webhook.
+
+### Health and repair
+
+Asana deactivates a webhook that keeps failing, and deletes it after about a day of failures. The
+**nightly check** looks at every webhook and re-registers any that are missing or inactive, logging
+what it did. **Get started** shows how many webhooks are working, names any that are not, and shows
+when Asana last rang.
+
+Polls never overlap, whatever starts them (a ring, the schedule or **Run a sync now**): a second one
+waits until the first has finished, and a ring during a poll makes it poll once more at the end.
+
+### Turning it off
+
+**Instant sync** → **Turn off** deletes the webhooks in Asana and clears the Site from the settings.
+The Site and its guest user stay; delete the Site in **Setup → Sites** if nothing else uses it.
+
 ## Troubleshooting
 
 - **Get started** → *things to check* lists configuration problems: a mapped Copado field that no
@@ -236,6 +305,10 @@ The Asana panel offers **Send to Asana** only when an intake project is chosen a
 - **"We couldn't access the credential"**: the running user lacks Asana Sync Admin or Asana User.
 - **A sprint renamed in Asana kept its old name in Copado:** the nightly check applies option
   renames. Run it from the tab, or wait for the night.
+- **Instant sync shows a webhook that is not working:** Asana must be able to reach the Site. Check
+  that the Site is active and its guest user is active, then choose **Turn off** and turn it on
+  again, or wait for the nightly check. A webhook stuck at *Registering* means Asana's handshake did
+  not arrive within 10 minutes.
 - **A subtask edit did not reach Copado:** check that **Subtasks ↔ Copado tasks** is on and the
   story is linked. If the log says the change feed *was restarted*, the nightly check applies edits
   from the gap.
@@ -249,6 +322,9 @@ changes: the sync sends them to Asana like any edit.
   named credential. The sync also writes the story number, status and a link to the story into Asana.
 - The Asana token is stored encrypted in the **Asana** external credential. No user can read it back,
   including admins. Users get access to it through the permission sets.
+- With instant sync on, the Site exposes one endpoint, the webhook receiver. It accepts only signed
+  calls about synced projects and only ever starts a poll (see
+  [What the Site can do](#what-the-site-can-do)).
 - The sync log stores task and story identifiers and short messages, and is cleared after the
   retention period.
 - Nothing in the package names your org, your users or your Asana workspace: those live in your org's

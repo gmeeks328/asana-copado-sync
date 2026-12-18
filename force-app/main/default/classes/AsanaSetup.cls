@@ -190,8 +190,9 @@ public with sharing class AsanaSetup {
         return (String) field.get('gid');
     }
 
+    /** Starts a poll now, or returns null when one is already queued or running. */
     public static Id runPollNow() {
-        return System.enqueueJob(new AsanaPollJob());
+        return AsanaPollGate.start();
     }
 
     public static Id runNightlyCheckNow() {

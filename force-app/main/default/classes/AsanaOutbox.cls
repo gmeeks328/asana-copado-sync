@@ -103,6 +103,9 @@ public without sharing class AsanaOutbox {
         if (Test.isRunningTest() || drainWaiting() || !hasDue()) {
             return;
         }
+        if (Limits.getQueueableJobs() >= Limits.getLimitQueueableJobs()) {
+            return; // an enqueue over the limit cannot be caught; the next poll drains instead
+        }
         System.enqueueJob(new AsanaOutboundQueueable());
     }
 

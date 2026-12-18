@@ -1,0 +1,17 @@
+.loading-area {
+    min-height: 3rem;
+}
+
+.copado-link,
+.task-link {
+    word-break: break-word;
+}
+
+.task-done .copado-link {
+    color: var(--slds-g-color-neutral-base-50, #747474);
+}
+
+.asana-cell {
+    min-width: 5.5rem;
+    text-align: right;
+}
