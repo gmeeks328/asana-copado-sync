@@ -1,12 +1,12 @@
 <template>
-    <article class="slds-card setup-shell">
-        <header class="slds-card__header slds-grid slds-grid_vertical-align-center header">
+    <article class="slds-card acs-setup-shell">
+        <header class="slds-card__header slds-grid slds-grid_vertical-align-center acs-header">
             <span class="slds-icon_container slds-m-right_small">
                 <lightning-icon icon-name="utility:sync" size="small" alternative-text=""></lightning-icon>
             </span>
             <div class="slds-col">
                 <p class="slds-text-title_caps slds-text-color_weak">Asana Copado Sync</p>
-                <h2 class="slds-text-heading_medium title">Asana Sync Setup</h2>
+                <h2 class="slds-text-heading_medium acs-title">Asana Sync Setup</h2>
                 <template lwc:if={status}>
                     <p class="slds-text-body_small slds-text-color_weak connected-as">
                         {connectedLabel} · {workspaceLabel}
@@ -58,27 +58,27 @@
                 </template>
 
                 <!-- health tiles: the same four questions on day one and day 100 -->
-                <ul class="tiles" aria-label="Sync health">
+                <ul class="acs-tiles" aria-label="Sync health">
                     <template for:each={tiles} for:item="tile">
                         <li key={tile.key} class={tile.className} data-key={tile.key}>
-                            <p class="tile-label">{tile.label}</p>
-                            <p class="tile-value">
+                            <p class="acs-tile-label">{tile.label}</p>
+                            <p class="acs-tile-value">
                                 <template lwc:if={tile.iconName}>
                                     <lightning-icon
                                         icon-name={tile.iconName}
                                         variant={tile.iconVariant}
                                         size="x-small"
                                         alternative-text={tile.iconLabel}
-                                        class="slds-m-right_x-small tile-icon"
+                                        class="slds-m-right_x-small acs-tile-icon"
                                     ></lightning-icon>
                                 </template>
-                                <span class="tile-text">{tile.value}</span>
+                                <span class="acs-tile-text">{tile.value}</span>
                             </p>
-                            <p class="tile-hint">
+                            <p class="acs-tile-hint">
                                 <span>{tile.hint}</span>
                                 <template lwc:if={tile.action}>
                                     <lightning-button
-                                        class="tile-action slds-m-left_x-small"
+                                        class="acs-tile-action slds-m-left_x-small"
                                         variant="base"
                                         label={tile.action}
                                         data-key={tile.key}
@@ -101,7 +101,7 @@
                     </template>
 
                     <template lwc:if={setupOpen}>
-                        <section class="setup" aria-label="Setup">
+                        <section class="acs-setup" aria-label="Setup">
                             <div class="slds-grid slds-grid_vertical-align-center slds-m-bottom_small">
                                 <h3 class="slds-text-heading_small slds-col">Setup</h3>
                                 <lightning-badge class="progress-badge" label={progressLabel}></lightning-badge>
@@ -115,9 +115,9 @@
                                 </template>
                             </div>
 
-                            <ol class="stages" aria-label="Setup stages">
+                            <ol class="acs-stages" aria-label="Setup stages">
                                 <template for:each={stages} for:item="stage">
-                                    <li key={stage.key} class="stage-item">
+                                    <li key={stage.key} class="acs-stage-item">
                                         <button
                                             type="button"
                                             class={stage.className}
@@ -130,7 +130,7 @@
                                                     icon-name="utility:check"
                                                     size="xx-small"
                                                     alternative-text="Done"
-                                                    class="slds-m-right_xx-small stage-check"
+                                                    class="slds-m-right_xx-small acs-stage-check"
                                                 ></lightning-icon>
                                             </template>
                                             {stage.title}
@@ -139,9 +139,9 @@
                                 </template>
                             </ol>
 
-                            <div class="slds-grid slds-wrap slds-gutters_small stage-body">
+                            <div class="slds-grid slds-wrap slds-gutters_small acs-stage-body">
                                 <div class="slds-col slds-size_1-of-1 slds-large-size_2-of-3">
-                                    <h4 class="slds-text-title_bold slds-m-bottom_x-small stage-heading">
+                                    <h4 class="slds-text-title_bold slds-m-bottom_x-small acs-stage-heading">
                                         {stageHeading}
                                     </h4>
                                     <ul class="slds-has-dividers_bottom-space checklist">
@@ -488,13 +488,13 @@
                                     </template>
                                 </div>
                                 <template lwc:if={hasComingUp}>
-                                    <aside class="slds-col slds-size_1-of-1 slds-large-size_1-of-3 coming-up">
+                                    <aside class="slds-col slds-size_1-of-1 slds-large-size_1-of-3 acs-coming-up">
                                         <h4 class="slds-text-title_caps slds-text-color_weak slds-m-bottom_x-small">
                                             Coming up
                                         </h4>
                                         <ul>
                                             <template for:each={comingUp} for:item="stage">
-                                                <li key={stage.key} class="slds-m-bottom_x-small coming-up-item">
+                                                <li key={stage.key} class="slds-m-bottom_x-small acs-coming-up-item">
                                                     <p class="slds-text-title_bold">{stage.title}</p>
                                                     <p class="slds-text-body_small slds-text-color_weak">
                                                         {stage.blurb}
@@ -509,7 +509,7 @@
                     </template>
                     <template lwc:else>
                         <!-- setup is done: it folds into one line that still says what was set up -->
-                        <section class="setup-summary" aria-label="Setup">
+                        <section class="acs-setup-summary" aria-label="Setup">
                             <lightning-icon
                                 icon-name="utility:success"
                                 variant="success"
@@ -518,16 +518,18 @@
                                 class="slds-m-right_x-small"
                             ></lightning-icon>
                             <span class="slds-text-title_bold slds-m-right_small">Setup complete</span>
-                            <lightning-badge
-                                class="progress-badge slds-m-right_small"
-                                label={progressLabel}
-                            ></lightning-badge>
-                            <ul class="summary-stages">
+                            <template lwc:if={skippedLabel}>
+                                <lightning-badge
+                                    class="skipped-badge slds-m-right_small"
+                                    label={skippedLabel}
+                                ></lightning-badge>
+                            </template>
+                            <ul class="acs-summary-stages">
                                 <template for:each={stages} for:item="stage">
                                     <li key={stage.key}>
                                         <button
                                             type="button"
-                                            class="summary-stage"
+                                            class="acs-summary-stage"
                                             data-key={stage.key}
                                             onclick={handleStageClick}
                                         >

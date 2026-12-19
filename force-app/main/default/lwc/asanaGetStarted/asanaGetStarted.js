@@ -182,6 +182,12 @@ export default class AsanaGetStarted extends LightningElement {
         return skipped ? `Setup complete · ${skipped} optional` : 'Setup complete';
     }
 
+    /** "1 optional" when optional steps were skipped; the folded strip already says "Setup complete". */
+    get skippedLabel() {
+        const skipped = this.steps.filter((s) => s.optional && !s.done).length;
+        return skipped ? `${skipped} optional not set up` : '';
+    }
+
     // ------------------------------------------------------------------ stages
 
     /** The first stage with a required step left; Extras once only optional ones are. */
@@ -204,14 +210,14 @@ export default class AsanaGetStarted extends LightningElement {
                 ? own.length > 0 && doneCount === own.length
                 : own.filter((s) => !s.optional).every((s) => s.done);
             const isCurrent = stage.key === current;
-            let className = 'stage';
+            let className = 'acs-stage';
             if (isCurrent) {
-                className += ' stage-current';
+                className += ' acs-stage-current';
             } else if (done) {
-                className += ' stage-done';
+                className += ' acs-stage-done';
             }
             if (stage.optional) {
-                className += ' stage-optional';
+                className += ' acs-stage-optional';
             }
             return {
                 ...stage,
@@ -325,7 +331,7 @@ export default class AsanaGetStarted extends LightningElement {
             const icon = TILE_ICONS[tile.state];
             return {
                 ...tile,
-                className: `tile tile-${tile.state}`,
+                className: `acs-tile acs-tile-${tile.state}`,
                 // only Pause/Turn on and Poll now change anything; looking is fine for read-only users
                 actionDisabled: tile.key === 'sync' || tile.key === 'poll' ? this.disabled : this.busy,
                 iconName: icon ? icon.name : null,
