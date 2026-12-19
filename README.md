@@ -94,11 +94,12 @@ scripts/release.sh <dev hub alias> --promote <04t version id>
 
 Phase 1 (tasks ↔ user stories, the setup tab, the story panel and the docs), Phase 2 (subtasks ↔
 user story tasks) and Phase 3 (single-select fields ↔ sprints and releases) are built, their tests
-pass, and each has been checked end to end in a sandbox. Version **0.3.0** (the redesigned Setup
+pass, and each has been checked end to end in a sandbox. Version **0.3.1** (the redesigned Setup
 tab: health tiles, guided setup stages and a split-view mapping editor, on top of 0.2.0's instant
-sync and Asana Links card) is released as an unlocked package (no namespace, Copado Deployer 27.26
-or later): install links are in [docs/INSTALL.md](docs/INSTALL.md#1-install-the-package). It
-upgrades 0.1.0 and 0.2.0 in place.
+sync and Asana Links card; 0.3.1 fixes the setup stages' layout inside Lightning) is released
+as an unlocked package (no namespace, Copado Deployer 27.26 or later): install links are in
+[docs/INSTALL.md](docs/INSTALL.md#1-install-the-package). It upgrades 0.1.0, 0.2.0 and 0.3.0 in
+place.
 
 Possible next steps:
 
