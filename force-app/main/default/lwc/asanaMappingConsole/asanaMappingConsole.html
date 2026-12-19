@@ -65,9 +65,9 @@
                     </p>
                 </template>
 
-                <div class="slds-grid slds-wrap split">
+                <div class="slds-grid slds-wrap acs-split">
                     <nav
-                        class="slds-col slds-size_1-of-1 slds-medium-size_1-of-3 project-nav"
+                        class="slds-col slds-size_1-of-1 slds-medium-size_1-of-3 acs-project-nav"
                         aria-label="Asana projects"
                     >
                         <ul>
@@ -87,9 +87,9 @@
                                             alternative-text={project.navIconLabel}
                                             class="slds-m-right_x-small slds-m-top_xxx-small"
                                         ></lightning-icon>
-                                        <span class="nav-text">
-                                            <span class="nav-title">{project.title}</span>
-                                            <span class="nav-subtitle">{project.navSubtitle}</span>
+                                        <span class="acs-nav-text">
+                                            <span class="acs-nav-title">{project.title}</span>
+                                            <span class="acs-nav-subtitle">{project.navSubtitle}</span>
                                         </span>
                                     </button>
                                 </li>
@@ -103,7 +103,7 @@
                             onclick={handleAddProject}
                         ></lightning-button>
                     </nav>
-                    <div class="slds-col slds-size_1-of-1 slds-medium-size_2-of-3 project-detail">
+                    <div class="slds-col slds-size_1-of-1 slds-medium-size_2-of-3 acs-project-detail">
                         <template lwc:if={hasProjects}>
                             <template for:each={selectedProjects} for:item="project">
                                 <div key={project.key} class="project" data-key={project.key}>
@@ -250,7 +250,13 @@
 
                                         <template lwc:if={project.extraViews.length}>
                                             <details class="slds-m-top_small extras">
-                                                <summary class="slds-text-body_small">
+                                                <summary class="slds-text-body_small acs-extras-summary">
+                                                    <lightning-icon
+                                                        icon-name="utility:chevronright"
+                                                        size="xx-small"
+                                                        alternative-text=""
+                                                        class="slds-m-right_xx-small acs-extras-chevron"
+                                                    ></lightning-icon>
                                                     Other Copado statuses: where should the task go?
                                                 </summary>
                                                 <table

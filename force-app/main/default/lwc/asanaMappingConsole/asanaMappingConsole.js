@@ -310,7 +310,7 @@ export default class AsanaMappingConsole extends LightningElement {
                 number: index + 1,
                 isSelected,
                 ariaCurrent: isSelected ? 'true' : null,
-                navClass: 'project-nav-item' + (isSelected ? ' project-nav-item_selected' : ''),
+                navClass: 'acs-project-nav-item' + (isSelected ? ' acs-project-nav-item_selected' : ''),
                 navSubtitle,
                 navIcon: ready ? 'utility:success' : 'utility:warning',
                 navIconVariant: ready ? 'success' : 'warning',

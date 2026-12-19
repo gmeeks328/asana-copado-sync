@@ -22,26 +22,26 @@
 
 /* ---------------------------------------------------------------- split view */
 
-.split {
+.acs-split {
     border: 1px solid #e5e5e5;
     border-radius: 0.5rem;
     overflow: hidden;
 }
 
-.project-nav {
+.acs-project-nav {
     background: #fafaf9;
     border-right: 1px solid #e5e5e5;
     padding: 0.5rem;
 }
 
 @media (max-width: 48em) {
-    .project-nav {
+    .acs-project-nav {
         border-right: 0;
         border-bottom: 1px solid #e5e5e5;
     }
 }
 
-.project-nav-item {
+.acs-project-nav-item {
     display: flex;
     align-items: flex-start;
     width: 100%;
@@ -54,39 +54,66 @@
     cursor: pointer;
 }
 
-.project-nav-item:hover {
+.acs-project-nav-item:hover {
     background: #f3f3f3;
 }
 
-.project-nav-item:focus-visible {
+.acs-project-nav-item:focus-visible {
     outline: 2px solid #0b5cab;
     outline-offset: -2px;
 }
 
-.project-nav-item_selected,
-.project-nav-item_selected:hover {
+.acs-project-nav-item_selected,
+.acs-project-nav-item_selected:hover {
     background: #eef4ff;
     box-shadow: inset 3px 0 0 #0b5cab;
 }
 
-.nav-text {
+.acs-nav-text {
     display: flex;
     flex-direction: column;
     min-width: 0;
 }
 
-.nav-title {
+.acs-nav-title {
     font-weight: 700;
     color: #181818;
     overflow: hidden;
     text-overflow: ellipsis;
 }
 
-.nav-subtitle {
+.acs-nav-subtitle {
     font-size: 0.75rem;
     color: #5c5c5c;
 }
 
-.project-detail {
+.acs-project-detail {
     padding: 0.75rem 1rem 1rem;
+}
+
+/* ---------------------------------------------------------------- other statuses (details) */
+
+.acs-extras-summary {
+    display: inline-flex;
+    align-items: center;
+    list-style: none;
+    cursor: pointer;
+    color: #0b5cab;
+}
+
+.acs-extras-summary::-webkit-details-marker {
+    display: none;
+}
+
+.acs-extras-summary:hover {
+    text-decoration: underline;
+}
+
+.acs-extras-chevron {
+    --slds-c-icon-color-foreground-default: #0b5cab;
+    transition: transform 0.15s ease;
+}
+
+details[open] > .acs-extras-summary .acs-extras-chevron {
+    transform: rotate(90deg);
 }

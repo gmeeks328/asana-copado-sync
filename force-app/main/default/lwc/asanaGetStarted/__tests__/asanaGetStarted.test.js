@@ -128,10 +128,10 @@ async function click(el, selector) {
 
 /** Opens a setup stage on the path, the way an admin clicks it. */
 async function openStage(el, key) {
-    await click(el, `.stage[data-key="${key}"]`);
+    await click(el, `.acs-stage[data-key="${key}"]`);
 }
 
-const tileText = (el, key) => $(el, `.tile[data-key="${key}"] .tile-text`).textContent;
+const tileText = (el, key) => $(el, `.acs-tile[data-key="${key}"] .acs-tile-text`).textContent;
 
 async function change(el, selector, detail, target = {}) {
     const node = $(el, selector);
@@ -162,9 +162,15 @@ describe('c-asana-get-started', () => {
     it('lists every step in order across the five stages, with the required ones counted', async () => {
         const el = await render();
 
-        expect($$(el, '.stage').map((s) => s.dataset.key)).toEqual(['connect', 'map', 'schedule', 'golive', 'extras']);
-        expect($(el, '.stage-current').dataset.key).toBe('connect');
-        expect($(el, '.stage-heading').textContent).toContain('Stage 1 of 5 · Connect');
+        expect($$(el, '.acs-stage').map((s) => s.dataset.key)).toEqual([
+            'connect',
+            'map',
+            'schedule',
+            'golive',
+            'extras',
+        ]);
+        expect($(el, '.acs-stage-current').dataset.key).toBe('connect');
+        expect($(el, '.acs-stage-heading').textContent).toContain('Stage 1 of 5 · Connect');
         const seen = [];
         let optional = 0;
         for (const key of ['connect', 'map', 'schedule', 'golive', 'extras']) {
@@ -185,9 +191,11 @@ describe('c-asana-get-started', () => {
 
         const el = await render();
 
-        expect($(el, '.progress-badge').label).toBe('Setup complete · 3 optional');
+        // the folded strip says "Setup complete" once, and the badge only adds what was skipped
+        expect($(el, '.acs-setup-summary').textContent.match(/Setup complete/g).length).toBe(1);
+        expect($(el, '.skipped-badge').label).toBe('3 optional not set up');
         expect($(el, '.checklist')).toBeNull();
-        expect($(el, '.setup-summary')).not.toBeNull();
+        expect($(el, '.acs-setup-summary')).not.toBeNull();
         expect(tileText(el, 'sync')).toBe('On');
         expect($(el, '.connected-as').textContent).toContain('Connected as Sync Bot');
     });
@@ -283,7 +291,7 @@ describe('c-asana-get-started', () => {
         await change(el, '.polling-picker lightning-combobox', { value: '15' });
         expect(setPolling).toHaveBeenLastCalledWith({ intervalMinutes: 15 });
         expect(toasts.pop().message).toBe('Polling Asana every 15 minutes.');
-        expect($(el, '.tile[data-key="poll"] .tile-hint').textContent).toContain('every 15 minutes');
+        expect($(el, '.acs-tile[data-key="poll"] .acs-tile-hint').textContent).toContain('every 15 minutes');
 
         await change(el, '.polling-picker lightning-combobox', { value: 'off' });
         expect(setPolling).toHaveBeenLastCalledWith({ intervalMinutes: null });
@@ -502,14 +510,16 @@ describe('c-asana-get-started', () => {
         );
         const el = await render();
 
-        expect($$(el, '.tile').map((t) => t.dataset.key)).toEqual(['sync', 'poll', 'outbox', 'instant']);
+        expect($$(el, '.acs-tile').map((t) => t.dataset.key)).toEqual(['sync', 'poll', 'outbox', 'instant']);
         expect(tileText(el, 'poll')).toBe('2 minutes ago');
-        expect($(el, '.tile[data-key="poll"] .tile-hint').textContent).toContain('every 5 minutes · nightly 02:25');
+        expect($(el, '.acs-tile[data-key="poll"] .acs-tile-hint').textContent).toContain(
+            'every 5 minutes · nightly 02:25',
+        );
         expect(tileText(el, 'outbox')).toBe('2 failed');
-        expect($(el, '.tile[data-key="outbox"]').className).toContain('tile-warn');
-        expect($(el, '.tile[data-key="outbox"] lightning-icon').alternativeText).toBe('Needs attention');
+        expect($(el, '.acs-tile[data-key="outbox"]').className).toContain('acs-tile-warn');
+        expect($(el, '.acs-tile[data-key="outbox"] lightning-icon').alternativeText).toBe('Needs attention');
         expect(tileText(el, 'instant')).toBe('Not set up');
-        expect($(el, '.tile[data-key="instant"]').className).toContain('tile-optional');
+        expect($(el, '.acs-tile[data-key="instant"]').className).toContain('acs-tile-optional');
     });
 
     it('acts from the tiles: pause the sync, review the outbox, set up instant sync', async () => {
@@ -529,15 +539,15 @@ describe('c-asana-get-started', () => {
         );
         const el = await render();
 
-        await click(el, '.tile[data-key="outbox"] .tile-action');
+        await click(el, '.acs-tile[data-key="outbox"] .acs-tile-action');
         expect($$(el, '.problem').length).toBe(1);
         expect($(el, '.log-row')).not.toBeNull();
 
-        await click(el, '.tile[data-key="instant"] .tile-action');
-        expect($(el, '.stage-current').dataset.key).toBe('extras');
+        await click(el, '.acs-tile[data-key="instant"] .acs-tile-action');
+        expect($(el, '.acs-stage-current').dataset.key).toBe('extras');
         expect($(el, '.load-sites-button')).not.toBeNull();
 
-        await click(el, '.tile[data-key="sync"] .tile-action');
+        await click(el, '.acs-tile[data-key="sync"] .acs-tile-action');
         expect(setSyncEnabled).toHaveBeenCalledWith({ enabled: false });
         expect(tileText(el, 'sync')).toBe('Off');
     });
@@ -546,28 +556,28 @@ describe('c-asana-get-started', () => {
         getStatus.mockResolvedValue(status({ canEdit: false, syncEnabled: true, outboxFailed: 1 }));
         const el = await render();
 
-        expect($(el, '.tile[data-key="outbox"] .tile-action').disabled).toBe(false);
-        expect($(el, '.tile[data-key="sync"] .tile-action').disabled).toBe(true);
+        expect($(el, '.acs-tile[data-key="outbox"] .acs-tile-action').disabled).toBe(false);
+        expect($(el, '.acs-tile[data-key="sync"] .acs-tile-action').disabled).toBe(true);
     });
 
     it('walks the path: next stage, coming up, and the stage with work left', async () => {
         getStatus.mockResolvedValue(status({}, ['admin', 'connect', 'workspace']));
         const el = await render();
 
-        expect($(el, '.stage-current').dataset.key).toBe('map');
-        expect($(el, '.stage[data-key="connect"]').className).toContain('stage-done');
-        expect($(el, '.stage[data-key="extras"]').className).toContain('stage-optional');
-        expect($(el, '.stage-current').getAttribute('aria-current')).toBe('step');
-        expect($$(el, '.coming-up-item').length).toBe(3);
+        expect($(el, '.acs-stage-current').dataset.key).toBe('map');
+        expect($(el, '.acs-stage[data-key="connect"]').className).toContain('acs-stage-done');
+        expect($(el, '.acs-stage[data-key="extras"]').className).toContain('acs-stage-optional');
+        expect($(el, '.acs-stage-current').getAttribute('aria-current')).toBe('step');
+        expect($$(el, '.acs-coming-up-item').length).toBe(3);
         expect($(el, '.next-stage-button').label).toBe('Next: Schedule');
 
         await click(el, '.next-stage-button');
-        expect($(el, '.stage-current').dataset.key).toBe('schedule');
+        expect($(el, '.acs-stage-current').dataset.key).toBe('schedule');
         expect($$(el, '.checklist .step').map((s) => s.dataset.key)).toEqual(['polling', 'nightly']);
 
         await openStage(el, 'extras');
         expect($(el, '.next-stage-button')).toBeNull();
-        expect($(el, '.coming-up')).toBeNull();
+        expect($(el, '.acs-coming-up')).toBeNull();
     });
 
     it('sends the admin to the mappings from the Map stage', async () => {
@@ -586,18 +596,18 @@ describe('c-asana-get-started', () => {
         getStatus.mockResolvedValue(status({ syncEnabled: true, problems: [] }, STEP_KEYS.slice(0, 8)));
         const el = await render();
 
-        const chips = $$(el, '.summary-stage').map((c) => c.textContent.trim());
+        const chips = $$(el, '.acs-summary-stage').map((c) => c.textContent.trim());
         expect(chips).toEqual(['Connect', 'Map', 'Schedule', 'Go live', 'Extras 0 of 2']);
 
         await click(el, '.expand-button');
-        expect($(el, '.setup')).not.toBeNull();
-        expect($(el, '.stage-current').dataset.key).toBe('extras');
+        expect($(el, '.acs-setup')).not.toBeNull();
+        expect($(el, '.acs-stage-current').dataset.key).toBe('extras');
 
         await click(el, '.close-setup');
-        expect($(el, '.setup-summary')).not.toBeNull();
+        expect($(el, '.acs-setup-summary')).not.toBeNull();
 
-        await click(el, '.summary-stage[data-key="schedule"]');
-        expect($(el, '.stage-current').dataset.key).toBe('schedule');
+        await click(el, '.acs-summary-stage[data-key="schedule"]');
+        expect($(el, '.acs-stage-current').dataset.key).toBe('schedule');
     });
 });
 

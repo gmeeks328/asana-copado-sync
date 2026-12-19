@@ -334,18 +334,18 @@ describe('c-asana-mapping-console', () => {
         getState.mockResolvedValue(state({ projects: [SAVED_PROJECT, zebra], fieldsSuggested: false }));
         const el = await render();
 
-        const nav = $$(el, '.project-nav-item');
-        expect(nav.map((n) => n.querySelector('.nav-title').textContent)).toEqual(['Apollo', 'Zebra']);
-        expect(nav[0].querySelector('.nav-subtitle').textContent).toBe('Acme Web · 1 not mapped');
-        expect(nav[1].querySelector('.nav-subtitle').textContent).toBe('Needs a Copado project');
+        const nav = $$(el, '.acs-project-nav-item');
+        expect(nav.map((n) => n.querySelector('.acs-nav-title').textContent)).toEqual(['Apollo', 'Zebra']);
+        expect(nav[0].querySelector('.acs-nav-subtitle').textContent).toBe('Acme Web · 1 not mapped');
+        expect(nav[1].querySelector('.acs-nav-subtitle').textContent).toBe('Needs a Copado project');
         expect(nav[0].getAttribute('aria-current')).toBe('true');
         expect(nav[1].querySelector('lightning-icon').alternativeText).toBe('Needs attention');
         expect($$(el, '.project').length).toBe(1);
         expect($(el, '.project-name').textContent).toBe('Apollo');
 
-        await click(el, '.project-nav-item', 1);
+        await click(el, '.acs-project-nav-item', 1);
         expect($(el, '.project-name').textContent).toBe('Zebra');
-        expect($(el, '.project-nav-item_selected').dataset.key).toBe(nav[1].dataset.key);
+        expect($(el, '.acs-project-nav-item_selected').dataset.key).toBe(nav[1].dataset.key);
 
         await click(el, '.remove-project');
         expect($(el, '.project-name').textContent).toBe('Apollo');
@@ -357,7 +357,7 @@ describe('c-asana-mapping-console', () => {
 
         await click(el, '.add-project');
         expect($(el, '.asana-project-picker')).not.toBeNull();
-        expect($$(el, '.project-nav-item')[1].querySelector('.nav-subtitle').textContent).toBe(
+        expect($$(el, '.acs-project-nav-item')[1].querySelector('.acs-nav-subtitle').textContent).toBe(
             'Choose the Asana project',
         );
 
